@@ -171,6 +171,20 @@ export class Store {
       .limit(1)
     return rows.length > 0
   }
+  async awaitingScores(through: number) {
+    const rows = await this.db
+      .select({ seq: balls.seq })
+      .from(balls)
+      .where(
+        and(
+          eq(balls.pending, true),
+          lte(balls.seq, through),
+          sql`(${balls.payload}->>'endOver')::boolean`,
+        ),
+      )
+      .limit(1)
+    return rows.length > 0
+  }
   // Only the simulator can see the staged tail. Fetch and replenish in one
   // transaction so competing producers cannot reserve the same sequence.
   async schedule(after: number) {

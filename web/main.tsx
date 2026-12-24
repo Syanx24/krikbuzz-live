@@ -415,7 +415,13 @@ function App() {
               <div hidden={!predictions} className="pickZone">
                 <Prediction key={session?.user.id} {...props} last={last} />
                 {predictions && (
-                  <Markets key={session?.user.id} {...props} balls={feed.balls} showBoard={showBoard} />
+                  <Markets
+                    key={session?.user.id}
+                    {...props}
+                    balls={feed.balls}
+                    standings={feed.leaderboard}
+                    showBoard={showBoard}
+                  />
                 )}
               </div>
               {tab === 'Graphs' && <Graphs balls={feed.balls} preferred={session?.user.profile?.team} />}

@@ -69,6 +69,13 @@ export async function createApp(options: Options) {
   const server = createServer(app)
   const events = await hub(server, db, options.redis)
   const send = events.broadcast
+  const previous = await db.last()
+  async function standings(seq: number) {
+    // Never fill a Redis key with pre-settlement scores, even if the next
+    // delivery has already gone live during a slow scoring transaction.
+    if (options.redis && (await db.awaitingScores(seq))) return db.leaderboard()
+    return events.leaderboard(seq)
+  }
   let closed = false
   const tasks = new Set<Promise<void>>()
   function defer(task: Promise<void>) {
@@ -115,9 +122,8 @@ export async function createApp(options: Options) {
             }
           }),
       )
-    if (b.wicket) defer(notify(db, b))
+    if (b.wicket && b.seq > (previous?.seq ?? 0)) defer(notify(db, b))
   }
-  const previous = await db.last()
   if (previous && replay) defer(restoreCommentary(db, previous))
   const initial = previous?.fixture === fixture.id ? previous : await tick(undefined, minimumSpacingMs)
   let timer: ReturnType<typeof setTimeout>
@@ -249,7 +255,7 @@ export async function createApp(options: Options) {
     const [balls, chat, leaderboard, summaries] = await Promise.all([
       db.game(b.game, b.seq),
       db.chats(),
-      events.leaderboard(b.seq),
+      standings(b.seq),
       db.summaries(),
     ])
     res.json({ balls, chat, leaderboard, summaries: summaries.filter((s) => s.fixture === fixture.id) })
@@ -289,7 +295,7 @@ export async function createApp(options: Options) {
     res.json({ predictions: await db.picks((await authorize(db, req)).id) })
   })
   app.get(base + '/leaderboard', async (_, res) => {
-    res.json({ leaderboard: await events.leaderboard((await db.current()).seq) })
+    res.json({ leaderboard: await standings((await db.current()).seq) })
   })
   app.get(base + '/leaderboard/me', limit(60), async (req, res) => {
     const user = await authorize(db, req)

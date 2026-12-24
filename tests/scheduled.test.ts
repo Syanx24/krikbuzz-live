@@ -72,6 +72,9 @@ test(
       'a committed future delivery',
     )
     const head = await db.current()
+    assert.equal(await db.hasSchedule(), true)
+    assert.equal(await db.append(), undefined, 'Compatibility writer must respect a staged tail')
+    assert.equal(await db.awaitingScores(head.seq), false)
     const [matches, snapshot, replay, direct, game] = await Promise.all([
       request('matches'),
       request(room + 'snapshot'),
@@ -121,6 +124,7 @@ test(
     const expected = buckets.map((bucket) => points(bucket, end.overRuns))
     const ranked = end.overRuns >= 6 && end.overRuns <= 10 ? [10, 3, 3] : [10, 3, 0]
     const published: Entry[] = (await request(room + 'leaderboard')).leaderboard
+    assert.equal(await db.awaitingScores(end.seq), false)
     for (const board of [standings[0].rows, published]) {
       assert.equal(board.length, 3)
       assert.deepEqual(

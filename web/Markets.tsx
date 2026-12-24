@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CircleDot, Crosshair, Flag, Footprints, Goal, Timer, Trophy, Zap } from 'lucide-react'
-import { teams, type Ball, type Session } from '../shared/cricket.ts'
+import { teams, type Ball, type Entry, type Session } from '../shared/cricket.ts'
 import {
   choices,
   markets,
@@ -37,6 +37,7 @@ type Props = {
   signIn: () => void
   online: boolean
   balls: Ball[]
+  standings: Entry[]
   showBoard: () => void
 }
 type CardProps = {
@@ -127,7 +128,7 @@ export function Markets(props: Props) {
   return <Specials key={props.session?.user.id ?? 'guest'} {...props} />
 }
 
-function Specials({ session, signIn, online, balls, showBoard }: Props) {
+function Specials({ session, signIn, online, balls, standings, showBoard }: Props) {
   const [picks, update] = useState<Special[]>([])
   const [ready, setReady] = useState(!session)
   const [revision, refresh] = useState(0)
@@ -151,7 +152,7 @@ function Specials({ session, signIn, online, balls, showBoard }: Props) {
     return () => {
       active = false
     }
-  }, [session, online, game, boundary, revision])
+  }, [session, online, game, boundary, standings, revision])
   // Keep batting-order positions stable when a single changes the striker.
   const order = teams[innings - 1].players
   const available = markets(balls).sort((a, b) =>
