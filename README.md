@@ -65,13 +65,22 @@ Gemini receives delivery facts, the submitted question or the chat text needed t
 |`npm run build`|TypeScript and Vite production build.|
 |`npm test`|Scoring, real PostgreSQL migrations and transactions, auth, HTTP contract, WebSocket replay, chat, prediction races, restarts and Gemini SDK against a local test endpoint. Set TEST_REDIS_URL to an isolated Redis server before starting the command to also run cross-gateway relay and two-process failover tests.|
 |`npm run test:browser`|After building, Playwright uses isolated browser contexts with PostgreSQL to exercise account forms, chat, picks, rankings, Ask, alerts, offline recovery and the winning over. It also checks narrow layouts, long names, keyboard focus and reduced motion. Set BROWSER_CHANNEL to another installed Playwright channel if needed.|
-|`npm run load:local -- 50 12`|Starts an isolated PostgreSQL database and HTTP server. Tests 50 sockets, six deliveries and a reconnect.|
+|`npm run load:local -- 50 12`|Starts an isolated PostgreSQL database and HTTP server. Tests 50 sockets, 12 deliveries and a reconnect. Omitting the two arguments defaults to 50 sockets and six deliveries.|
 |`npm run load -- https://YOUR-HOST 50 12`|Run against your own deployment using synchronized clocks. Requires every measured live receipt below 1000 ms and verifies missed sequence IDs against REST.|
 |`npm run test:push`|After building, opt in to an actual network test of Chrome Web Push. Uses a temporary browser profile, a local test server, a disposable PostgreSQL database and fresh VAPID keys. Verifies service-worker acknowledgements for a test and two successive wickets. Requires Chrome and access to Google’s push service.|
 |`npm run test:gemini`|Opt-in check making up to five real Gemini requests with synthetic inputs. Checks 16 lines of commentary from one batch, a grounded answer, an unsupported forecast, clean and abusive chat, and a three-highlight recap. Uses API quota.|
 |`npm run db:generate`|Generate a reviewed SQL migration after changing server/schema.ts.|
 
 Never point test tools at a service you do not control. Integration tests create their own PostgreSQL databases. Browser traces on failure are ignored by Git.
+
+On 24 December 2026, [the clean Linux run for d5759a3](https://github.com/Syanx24/krikbuzz-live/actions/runs/51639344206) passed the build, Node, browser and local load checks. The Windows suite passed 44 Node tests with Redis enabled and six browser journeys. Two additional loopback runs checked delivery frequency and reconnects with 50 clients.
+
+|Initial balls per client|Initial receipts|Initial p95 / maximum|Maximum live latency during recovery|Longest delivery gap|Missed balls replayed in order|
+|---|---|---|---|---|---|
+|18|900|37 / 41 ms|353 ms|2,742 ms|3 of 3|
+|30|1,500|37 / 79 ms|26 ms|1,961 ms|3 of 3|
+
+Repeat the load check against the public origin to include its proxy, database and network latency.
 
 ## Feature status
 
