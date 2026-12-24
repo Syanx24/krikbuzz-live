@@ -77,7 +77,9 @@ export function delivery(
     4: 'Four! ' + batter + ' finds the boundary.',
     6: 'Six! ' + batter + ' clears the rope.',
     W: 'Out! ' + bowler + ' removes ' + batter + ' with the score on ' + total + '.',
-    Wd: 'Wide. An extra run and another ball to come.',
+    Wd: endInnings
+      ? 'Wide. The extra run wins the match for Australia.'
+      : 'Wide. An extra run and another ball to come.',
     Nb: 'No-ball. One extra, with the legal ball count unchanged.',
   }[outcome]
   return {

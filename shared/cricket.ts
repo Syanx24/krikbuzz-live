@@ -140,6 +140,11 @@ export function card(balls: Ball[]) {
     bowl.wickets += Number(b.wicket)
     bowlers.set(b.bowler, bowl)
   }
+  const last = balls.at(-1)
+  if (last?.wicket && !last.endInnings) {
+    const name = teams[last.innings - 1].players[last.score.wickets + 1]
+    batters.set(name, { name, runs: 0, balls: 0, fours: 0, sixes: 0, out: false })
+  }
   return { batters: [...batters.values()], bowlers: [...bowlers.values()], extras }
 }
 

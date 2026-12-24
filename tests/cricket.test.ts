@@ -40,6 +40,15 @@ test('all out, successful chase on an extra and rollover preserve seq', () => {
   assert.equal(restart.target, null)
 })
 
+test('a wicket introduces the next batter at zero immediately, except when all out', () => {
+  const balls = play(Array(10).fill('W'))
+  const stats = card(balls.slice(0, 1))
+  assert.equal(stats.batters.length, 3)
+  assert.equal(stats.batters[2].balls, 0)
+  assert.equal(stats.batters[2].name, balls[1].batter)
+  assert.equal(card(balls).batters.length, 11)
+})
+
 test('twenty overs and a tied result', () => {
   const balls = play(Array(240).fill(1))
   assert.deepEqual(nextOver(balls[119]), { game: 1, innings: 2, over: 1 })
