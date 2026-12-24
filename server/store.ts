@@ -6,6 +6,7 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import { and, asc, desc, eq, gt, lte, isNull, sql, count } from 'drizzle-orm'
 import { delivery } from './simulator.ts'
 import {
+  fixture,
   nextOver,
   buckets,
   points,
@@ -141,7 +142,7 @@ export class Store {
     return this.db.transaction(async (tx) => {
       await tx.execute(matchLock)
       const previous = await latest(tx)
-      if (previous && Date.now() - previous.timestamp < interval) return
+      if (previous?.fixture === fixture.id && Date.now() - previous.timestamp < interval) return
       const b = delivery(previous, outcome)
       await tx.insert(balls).values({ seq: b.seq, game: b.game, payload: b })
       if (b.endOver) {

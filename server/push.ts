@@ -3,7 +3,7 @@ import { push } from './schema.ts'
 import * as webpush from 'web-push'
 import type { PushSubscription } from 'web-push'
 import { HttpError, type Store } from './store.ts'
-import type { Ball } from '../shared/cricket.ts'
+import { teams, type Ball } from '../shared/cricket.ts'
 const { VAPID_PUBLIC_KEY: pub, VAPID_PRIVATE_KEY: priv, VAPID_SUBJECT: subject } = process.env
 export const publicKey = pub && priv && subject ? pub : null
 if (pub && priv && subject) webpush.setVapidDetails(subject, pub, priv)
@@ -98,7 +98,7 @@ export async function notify(db: Store, b: Ball) {
   const alert = {
     title: 'Wicket! ' + b.batter + ' is out',
     body:
-      (b.innings === 1 ? 'IND' : 'AUS') +
+      teams[b.innings - 1].code +
       ' ' +
       b.score.runs +
       '/' +
@@ -106,8 +106,7 @@ export async function notify(db: Store, b: Ball) {
       ' · ' +
       b.score.overs +
       ' ov · ' +
-      b.bowler +
-      ' strikes',
+      (b.dismissal === 'run out' ? 'Run out' : b.bowler + ' strikes'),
     seq: b.seq,
   }
   let accepted = 0

@@ -1,6 +1,6 @@
 import { ask as answerFromData, facts } from './questions.ts'
 import { GoogleGenAI } from '@google/genai'
-import { describe, teams, type Ball, type Summary } from '../shared/cricket.ts'
+import { describe, teams, result, type Ball, type Summary } from '../shared/cricket.ts'
 import { HttpError } from './store.ts'
 
 type Task = 'ask' | 'commentary' | 'moderation' | 'recap'
@@ -84,23 +84,30 @@ export const complete = geminiCompletion(gemini)
 
 // Constrained generation: the model composes one line from true clauses only.
 export async function commentary(b: Ball, model = complete) {
-  const lead = [
-    describe(b.outcome) + '!',
-    b.wicket
-      ? b.bowler + ' strikes!'
-      : b.legal
-        ? b.runs === 0
-          ? 'No run for ' + b.batter + '.'
-          : b.batter + ' takes ' + b.runs + ' off ' + b.bowler + '.'
-        : 'An extra off ' + b.bowler + '.',
-    b.wicket
-      ? b.batter + ' is out.'
-      : b.runs === 6
-        ? 'Over the rope for six!'
-        : b.runs === 4
-          ? 'Four for ' + b.batter + '!'
-          : describe(b.outcome) + '.',
-  ]
+  const special = b.runs !== b.batRuns || b.dismissal || b.endInnings
+  const lead = special
+    ? [
+        b.commentary,
+        b.bowler + ' to ' + b.batter + '. ' + b.commentary,
+        b.batter + ' faces ' + b.bowler + '. ' + b.commentary,
+      ]
+    : [
+        describe(b.outcome) + '!',
+        b.wicket
+          ? b.bowler + ' strikes!'
+          : b.legal
+            ? b.runs === 0
+              ? 'No run for ' + b.batter + '.'
+              : b.batter + ' takes ' + b.runs + ' off ' + b.bowler + '.'
+            : 'An extra off ' + b.bowler + '.',
+        b.wicket
+          ? b.batter + ' is out.'
+          : b.runs === 6
+            ? 'Over the rope for six!'
+            : b.runs === 4
+              ? 'Four for ' + b.batter + '!'
+              : describe(b.outcome) + '.',
+      ]
   const finish = [
     teams[b.innings - 1].name + ' are ' + b.score.runs + ' for ' + b.score.wickets + '.',
     b.overRuns +
@@ -108,7 +115,9 @@ export async function commentary(b: Ball, model = complete) {
       (b.overRuns === 1 ? 'run' : 'runs') +
       ' from the over' +
       (b.endOver ? '.' : ' so far.'),
-    b.bowler + ' to ' + b.batter + ', ' + describe(b.outcome).toLowerCase() + '.',
+    special
+      ? 'After ' + b.score.overs + ' overs, the score is ' + b.score.runs + '/' + b.score.wickets + '.'
+      : b.bowler + ' to ' + b.batter + ', ' + describe(b.outcome).toLowerCase() + '.',
   ]
   const code = await model(
     'Write punchy cricket commentary by combining a lead and finish. Avoid repetition. Output only two zero-based indices separated by a comma, e.g. 2,0.',
@@ -156,9 +165,14 @@ export async function summarize(balls: Ball[], model = complete): Promise<Summar
   )
   const parsed = code?.match(/^([0-4]),\s*([0-4])$/)
   const valid = parsed && parsed[1] !== parsed[2]
-  const highlights = [data.score, choices[valid ? +parsed[1] : 0], choices[valid ? +parsed[2] : 2]]
+  const highlights = [
+    result(b) ? data.score + ' ' + result(b) + '.' : data.score,
+    choices[valid ? +parsed[1] : 0],
+    choices[valid ? +parsed[2] : 2],
+  ]
   return {
     type: 'summary',
+    fixture: b.fixture,
     game: b.game,
     innings: b.innings,
     highlights,

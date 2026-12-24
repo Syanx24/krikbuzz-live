@@ -9,7 +9,7 @@ import { authorize, field, login, logout, register, session } from './auth.ts'
 import { hub, cursor } from './hub.ts'
 import { ask, commentary, moderate, summarize, type Complete } from './ai.ts'
 import { subscribe, publicKey, notify, testAlert } from './push.ts'
-import { nextOver, type Outcome } from '../shared/cricket.ts'
+import { fixture, teams, nextOver, type Outcome } from '../shared/cricket.ts'
 
 type Options = {
   url: string
@@ -86,7 +86,7 @@ export async function createApp(options: Options) {
     if (b.wicket) defer(notify(db, b))
     return b
   }
-  if (!(await db.last())) await tick(undefined, 2400)
+  if ((await db.last())?.fixture !== fixture.id) await tick(undefined, 2400)
   let timer: ReturnType<typeof setTimeout>
   async function pump() {
     if (closed) return
@@ -157,7 +157,8 @@ export async function createApp(options: Options) {
       matches: [
         {
           id: 'demo',
-          teams: ['India', 'Australia'],
+          teams: teams.map((team) => team.name),
+          fixture,
           status: 'live',
           seq: b.seq,
           game: b.game,
@@ -183,7 +184,7 @@ export async function createApp(options: Options) {
       events.leaderboard(b.seq),
       db.summaries(),
     ])
-    res.json({ balls, chat, leaderboard, summaries })
+    res.json({ balls, chat, leaderboard, summaries: summaries.filter((s) => s.fixture === fixture.id) })
   })
   app.get(base + '/balls', async (req, res) => {
     let seq = cursor(req.query.since)

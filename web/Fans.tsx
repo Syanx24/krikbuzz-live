@@ -42,7 +42,7 @@ export function Prediction({
     (p) => p.game === goal.game && p.innings === goal.innings && p.over === goal.over,
   )
   const graded = picks.find((p) => p.points !== null)
-  const pending = picks.find((p) => p.points === null && p !== match)
+  const pending = picks.find((p) => p.points === null && p.game === last.game && p !== match)
   useEffect(() => {
     choose(undefined)
     fail('')

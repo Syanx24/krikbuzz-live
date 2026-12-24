@@ -42,7 +42,7 @@ await check('Delivery commentary', async () => {
 await check('Ask the match', async () => {
   const result = await ask('Who is the top scorer?', history, model)
   assert.equal(result.source, 'ai')
-  assert.match(result.answer, /Jaiswal.*8 runs/)
+  assert.match(result.answer, /Rizwan.*8 runs/)
   return result.answer
 })
 await check('Out-of-scope refusal', async () => {

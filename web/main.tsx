@@ -35,7 +35,7 @@ function App() {
   useEffect(() => {
     if (last)
       document.title =
-        (last.innings === 1 ? 'IND' : 'AUS') +
+        teams[last.innings - 1].code +
         ' ' +
         last.score.runs +
         '/' +
@@ -87,7 +87,7 @@ function App() {
         </div>
       </header>
       <main id="main" className="wrap mx-auto max-w-[1184px]">
-        <h1 className="sr-only">India vs Australia live match centre</h1>
+        <h1 className="sr-only">India vs Pakistan · 2022 T20 World Cup replay</h1>
         {!online && status !== 'Connecting' && (
           <div className="notice" role="status">
             {last ? 'Showing saved scores. Reconnecting…' : 'Could not reach the match. Reconnecting…'}

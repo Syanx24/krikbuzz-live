@@ -460,6 +460,11 @@ main.wrap {
   background: #d91f3c;
   color: white;
 }
+.token-Nb6,
+.token-Lb,
+.token-2B,
+.token-3B,
+.token-3Wd,
 .token-Nb,
 .token-Wd {
   color: #82570a;
@@ -1337,4 +1342,44 @@ p[role='alert'] {
 .alertSettings p[role='alert'] {
   background: #fff1f3;
   color: #912238;
+}
+.matchCredit {
+  margin-top: 22px;
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+}
+.matchCredit a {
+  color: var(--blue);
+}
+.overBalls .token-Nb6,
+.overBalls .token-3Wd {
+  font-size: 12px;
+}
+@media (max-width: 550px) {
+  .overBalls:has(.many) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+    width: 100%;
+  }
+  .overBalls .many {
+    grid-column: 1/-1;
+    grid-row: 2;
+    gap: 4px;
+  }
+  .overBalls .many .token {
+    width: min(26px, 7.5vw);
+    height: min(26px, 7.5vw);
+    font-size: 11px;
+  }
+  .overBalls .many .token-Nb6 {
+    font-size: 10px;
+  }
+  .deliveries li > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .fixture {
+    gap: 7px;
+  }
 }

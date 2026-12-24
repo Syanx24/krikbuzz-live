@@ -4,6 +4,8 @@ import {
   card,
   describe,
   teams,
+  result,
+  fixture,
   maxOvers,
   overs,
   onStrike,
@@ -32,29 +34,11 @@ function Flag({ india }: { india: boolean }) {
     </svg>
   ) : (
     <svg className="flag" aria-hidden viewBox="0 0 36 24">
-      <path fill="#002675" d="M0 0h36v24H0z" />
-      <path stroke="white" strokeWidth="2" d="M0 0l18 12M18 0 0 12" />
-      <path stroke="#dd1938" strokeWidth=".8" d="M0 0l18 12M18 0 0 12" />
-      <path stroke="white" strokeWidth="4" d="M9 0v12M0 6h18" />
-      <path stroke="#dd1938" strokeWidth="2.3" d="M9 0v12M0 6h18" />
-      {[
-        [9, 18, 3.3],
-        [27, 4, 1.85],
-        [22, 10, 1.85],
-        [32, 9, 1.85],
-        [27, 19, 1.85],
-        [29, 13, 1],
-      ].map(([x, y, r]) => (
-        <polygon
-          key={x + '-' + y}
-          fill="white"
-          points={Array.from({ length: 14 }, (_, i) => {
-            const angle = (i * Math.PI) / 7,
-              rad = r * (i % 2 ? 0.45 : 1)
-            return [x + Math.sin(angle) * rad, y - Math.cos(angle) * rad].join(',')
-          }).join(' ')}
-        />
-      ))}
+      <path fill="#fff" d="M0 0h36v24H0z" />
+      <path fill="#01411c" d="M9 0h27v24H9z" />
+      <circle cx="22" cy="12" r="7.2" fill="#fff" />
+      <circle cx="23.7" cy="10.4" r="6.6" fill="#01411c" />
+      <path fill="#fff" d="M26 5.1l.8 2.5h2.6l-2.1 1.5.8 2.5-2.1-1.5-2.1 1.5.8-2.5-2.1-1.5h2.6z" />
     </svg>
   )
 }
@@ -71,12 +55,22 @@ function Token({ outcome }: { outcome?: Outcome }) {
 }
 
 function outlook(b: Ball) {
-  const { runs, wickets, legalBalls } = b.score
-  if (!b.target) return b.endInnings ? 'Australia need ' + (runs + 1) + ' to win' : 'India batting first'
+  const { runs, legalBalls } = b.score
+  if (!b.target)
+    return b.endInnings
+      ? 'India need ' + (runs + 1) + ' to win'
+      : 'Pakistan batting first · India chose to field'
   const remaining = b.target - runs
-  if (remaining <= 0) return 'Australia win by ' + (10 - wickets) + ' wickets'
-  if (b.endInnings) return remaining === 1 ? 'Match tied' : 'India win by ' + (remaining - 1) + ' runs'
-  return 'Australia need ' + remaining + ' runs from ' + (maxOvers * 6 - legalBalls) + ' balls'
+  if (b.endInnings) return result(b)
+  const left = maxOvers * 6 - legalBalls
+  return (
+    'India need ' +
+    remaining +
+    (remaining === 1 ? ' run' : ' runs') +
+    ' from ' +
+    left +
+    (left === 1 ? ' ball' : ' balls')
+  )
 }
 
 export function Scoreboard({ balls, status }: { balls: Ball[]; status: Connection }) {
@@ -86,8 +80,7 @@ export function Scoreboard({ balls, status }: { balls: Ball[]; status: Connectio
     b.target && !b.endInnings
       ? ((b.target - b.score.runs) * 6) / (maxOvers * 6 - b.score.legalBalls)
       : null
-  const india = balls.findLast((x) => x.innings === 1)!
-  const other = b.innings === 1 ? null : india
+  const other = b.innings === 1 ? null : balls.findLast((x) => x.innings === 1)
   return (
     <section className="scoreboard panel" aria-label="Live scoreboard">
       <div className="stadium">
@@ -96,16 +89,16 @@ export function Scoreboard({ balls, status }: { balls: Ball[]; status: Connectio
             {status === 'Live' ? <i /> : <WifiOff size={13} />}
             {status}
           </span>
-          <span>T20</span>
+          <span>T20 World Cup · Super 12</span>
           <i className="dot" />
-          <span>Demo match</span>
+          <span>Replay</span>
           <span className="venue">
-            <MapPin size={15} /> Wankhede Stadium, Mumbai
+            <MapPin size={15} /> {fixture.venue} · 23 Oct 2022
           </span>
         </div>
         <div className="teams" aria-live="polite" aria-atomic="true">
           <div className="team activeTeam">
-            <Flag india={b.innings === 1} />
+            <Flag india={b.innings === 2} />
             <b>{teams[b.innings - 1].code}</b>
             <strong>
               {b.score.runs}/{b.score.wickets}
@@ -113,7 +106,7 @@ export function Scoreboard({ balls, status }: { balls: Ball[]; status: Connectio
             <span>({b.score.overs} ov)</span>
           </div>
           <div className="team opponent">
-            <Flag india={b.innings === 2} />
+            <Flag india={b.innings === 1} />
             <b>{teams[2 - b.innings].code}</b>
             {other ? (
               <>
@@ -132,7 +125,11 @@ export function Scoreboard({ balls, status }: { balls: Ball[]; status: Connectio
       <div className="overStrip">
         <div className="overBalls">
           <b>This over</b>
-          <div className="tokens">
+          <div
+            className={
+              'tokens' + (current.length - current.filter((x) => x.legal).length >= 2 ? ' many' : '')
+            }
+          >
             {current.map((x) => (
               <Token key={x.seq} outcome={x.outcome} />
             ))}
@@ -294,6 +291,18 @@ function Analysis({ feed }: { feed: Snapshot }) {
           </ul>
         </section>
       ))}
+      <p className="matchCredit">
+        23 October 2022 · Melbourne Cricket Ground
+        <br />
+        Delivery data adapted from{' '}
+        <a href="https://cricsheet.org/downloads/" target="_blank" rel="noreferrer">
+          Cricsheet
+        </a>{' '}
+        ·{' '}
+        <a href="https://opendatacommons.org/licenses/by/1-0/" target="_blank" rel="noreferrer">
+          ODC-By 1.0
+        </a>
+      </p>
     </div>
   )
 }
@@ -307,7 +316,7 @@ export function MatchFeed({ feed, offline }: { feed: Snapshot; offline: boolean 
     .filter(
       (b) =>
         (!paused || b.seq <= paused) &&
-        (filter === 'All balls' || (filter === 'Wickets' ? b.wicket : b.runs >= 4)),
+        (filter === 'All balls' || (filter === 'Wickets' ? b.wicket : b.batRuns >= 4)),
     )
     .reverse()
   return (

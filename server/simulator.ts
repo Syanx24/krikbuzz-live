@@ -1,61 +1,51 @@
-import { teams, overs, maxOvers, onStrike, type Ball, type Outcome } from '../shared/cricket.ts'
+import {
+  fixture,
+  teams,
+  overs,
+  maxOvers,
+  onStrike,
+  result,
+  type Ball,
+  type Outcome,
+  type Dismissal,
+} from '../shared/cricket.ts'
+import { replay } from './mcg2022.ts'
 
-const deck: Outcome[] = [
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  1,
-  1,
-  1,
-  1,
-  1,
-  1,
-  1,
-  1,
-  1,
-  1,
-  1,
-  2,
-  2,
-  2,
-  2,
-  3,
-  4,
-  4,
-  4,
-  4,
-  6,
-  6,
-  'W',
-  'W',
-  'Wd',
-  'Nb',
-]
+const extras = { Wd: 1, '3Wd': 3, Nb: 1, Nb6: 1, Lb: 1, '2B': 2, '3B': 3 }
+const dismissals = new Set<Dismissal>([
+  'caught',
+  'caught and bowled',
+  'bowled',
+  'lbw',
+  'stumped',
+  'run out',
+])
 
-export function delivery(
-  last?: Ball,
-  outcome = deck[Math.floor(Math.random() * deck.length)],
-  timestamp = Date.now(),
-): Ball {
-  const fresh = !last || last.endInnings
-  const innings = fresh ? (last?.innings === 1 ? 2 : 1) : last.innings
-  const game = !last ? 1 : last.game + Number(fresh && innings === 1)
-  const target = innings === 1 ? null : fresh ? last!.score.runs + 1 : last.target
+// The committed delivery index survives restarts. Sequence numbers never wrap.
+// Explicit outcomes are for controlled test fixtures only.
+export function delivery(last?: Ball, forced?: Outcome, timestamp = Date.now()): Ball {
+  const start = !last || last.fixture !== fixture.id || (last.endInnings && last.innings === 2)
+  const fresh = start || last.endInnings
+  const innings = start ? 1 : fresh ? 2 : last.innings
+  const game = !last ? 1 : last.game + Number(start)
+  const deliveryIndex = start ? 0 : last.deliveryIndex + 1
+  const step = replay[deliveryIndex]
+  const event = forced ?? step.event
+  const dismissal = dismissals.has(event as Dismissal) ? (event as Dismissal) : undefined
+  const outcome = (dismissal ? 'W' : event) as Outcome
+  const target = !last || innings === 1 ? null : fresh ? last.score.runs + 1 : last.target
   const before = fresh ? { runs: 0, wickets: 0, legalBalls: 0 } : last.score
   const over = Math.floor(before.legalBalls / 6) + 1
   const ball = (before.legalBalls % 6) + 1
   const batting = teams[innings - 1].players
   const { batter, partner } = fresh ? { batter: batting[0], partner: batting[1] } : onStrike(last)
-  const bowler = teams[2 - innings].players[10 - ((over - 1) % 5)]
-  const legal = outcome !== 'Wd' && outcome !== 'Nb'
+  const bowler = forced === undefined ? step.bowler : teams[2 - innings].players[10 - ((over - 1) % 5)]
+  const legal = !['Wd', '3Wd', 'Nb', 'Nb6'].includes(String(outcome))
+  const freeHit =
+    !fresh && (last.outcome === 'Nb' || last.outcome === 'Nb6' || (last.freeHit && !last.legal))
   const wicket = outcome === 'W'
-  const runs = typeof outcome === 'number' ? outcome : wicket ? 0 : 1
+  const batRuns = typeof outcome === 'number' ? outcome : outcome === 'Nb6' ? 6 : 0
+  const runs = batRuns + (typeof outcome === 'number' || outcome === 'W' ? 0 : extras[outcome])
   const wickets = before.wickets + Number(wicket)
   const legalBalls = before.legalBalls + Number(legal)
   const total = before.runs + runs
@@ -69,22 +59,11 @@ export function delivery(
   const endInnings = wickets >= 10 || legalBalls >= maxOvers * 6 || (target !== null && total >= target)
   const endOver = endInnings || (legal && ball === 6)
   const overRuns = (fresh || last.endOver ? 0 : last.overRuns) + runs
-  const commentary = {
-    0: 'No run. The score stays at ' + total + ' for ' + wickets + '.',
-    1: 'A single for ' + batter + ' brings the total to ' + total + '.',
-    2: 'Two more for ' + batter + '. That makes ' + overRuns + ' from the over.',
-    3: 'Three runs and the batters swap ends.',
-    4: 'Four! ' + batter + ' finds the boundary.',
-    6: 'Six! ' + batter + ' clears the rope.',
-    W: 'Out! ' + bowler + ' removes ' + batter + ' with the score on ' + total + '.',
-    Wd: endInnings
-      ? 'Wide. The extra run wins the match for Australia.'
-      : 'Wide. An extra run and another ball to come.',
-    Nb: 'No-ball. One extra, with the legal ball count unchanged.',
-  }[outcome]
-  return {
+  const b: Ball = {
     type: 'ball',
     matchId: 'demo',
+    fixture: fixture.id,
+    deliveryIndex,
     seq: (last?.seq ?? 0) + 1,
     timestamp,
     game,
@@ -93,8 +72,11 @@ export function delivery(
     ball,
     outcome,
     runs,
+    batRuns,
     legal,
+    freeHit,
     wicket,
+    dismissal,
     batter,
     partner,
     bowler,
@@ -103,7 +85,38 @@ export function delivery(
     overRuns,
     endInnings,
     endOver,
-    commentary,
+    commentary: '',
     source: 'local',
   }
+  b.commentary = {
+    0: 'No run. The score stays at ' + total + ' for ' + wickets + '.',
+    1: 'A single for ' + batter + ' brings the total to ' + total + '.',
+    2: 'Two more for ' + batter + '. That makes ' + overRuns + ' from the over.',
+    3: 'Three runs and the batters swap ends.',
+    4: 'Four! ' + batter + ' finds the boundary.',
+    6: 'Six! ' + batter + ' clears the rope.',
+    W:
+      dismissal === 'run out'
+        ? batter + ' is run out.'
+        : 'Out! ' +
+          batter +
+          (dismissal ? ' is ' + dismissal : ' falls') +
+          '. ' +
+          total +
+          ' for ' +
+          wickets +
+          '.',
+    Wd: endInnings
+      ? 'Wide. The extra run wins it for India.'
+      : 'Wide. An extra run and another ball to come.',
+    '3Wd': 'Three wides. The over continues.',
+    Nb: 'No-ball. One extra and a free hit to come.',
+    Nb6: 'Six off a no-ball! ' + batter + ' adds six and India get an extra run and a free hit.',
+    Lb: 'A leg bye adds one to the total.',
+    '2B': 'Two byes to finish the over.',
+    '3B': (freeHit ? 'Free hit! ' : '') + 'Three byes. The batters swap ends.',
+  }[outcome]
+  if (endInnings && target && total >= target && outcome === 1)
+    b.commentary = batter + ' takes the winning single! ' + result(b) + '.'
+  return b
 }

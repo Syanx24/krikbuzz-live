@@ -1,4 +1,4 @@
-import { card, describe, maxOvers, teams, type Ball } from '../shared/cricket.ts'
+import { card, describe, maxOvers, teams, result, type Ball } from '../shared/cricket.ts'
 import type { Complete } from './ai.ts'
 
 const count = (n: number, noun: string, plural = noun + 's') => n + ' ' + (n === 1 ? noun : plural)
@@ -12,17 +12,11 @@ function leaders(rows: { name: string; value: number }[], unit: string, scope: s
 }
 
 function chase(b: Ball) {
-  if (!b.target) return b.endInnings ? 'Australia’s target is ' + (b.score.runs + 1) + '.' : undefined
+  if (!b.target) return b.endInnings ? 'India’s target is ' + (b.score.runs + 1) + '.' : undefined
   const needed = b.target - b.score.runs
   if (!b.endInnings)
-    return `The target is ${b.target}. Australia need ${count(needed, 'run')} from ${count(maxOvers * 6 - b.score.legalBalls, 'ball')}.`
-  const result =
-    needed <= 0
-      ? 'Australia won.'
-      : needed === 1
-        ? 'The match was tied.'
-        : 'India won by ' + count(needed - 1, 'run') + '.'
-  return 'The target was ' + b.target + '. ' + result
+    return `The target is ${b.target}. India need ${count(needed, 'run')} from ${count(maxOvers * 6 - b.score.legalBalls, 'ball')}.`
+  return 'The target was ' + b.target + '. ' + result(b) + '.'
 }
 
 function overTotal(b?: Ball) {
@@ -51,6 +45,7 @@ export function facts(balls: Ball[]) {
   }
   return {
     score: `${team} are ${b.score.runs}/${b.score.wickets} after ${b.score.overs} overs.`,
+    result: result(b),
     top: top('runs'),
     mostSixes: top('sixes'),
     mostFours: top('fours'),
@@ -62,16 +57,20 @@ export function facts(balls: Ball[]) {
       'in this innings',
     ),
     lastWicket: wicket
-      ? wicket.bowler + ' dismissed ' + wicket.batter + ' in over ' + wicket.over + '.'
+      ? wicket.dismissal === 'run out'
+        ? wicket.batter + ' was run out in over ' + wicket.over + '.'
+        : wicket.bowler + ' dismissed ' + wicket.batter + ' in over ' + wicket.over + '.'
       : 'No wickets have fallen in this innings.',
     last: `${b.bowler} to ${b.batter} on the last ball. ${describe(b.outcome)}.`,
     extras: 'Extras have added ' + count(extras, 'run') + ' this innings.',
     sixes:
-      'This innings has seen ' + count(current.filter((x) => x.runs === 6).length, 'six', 'sixes') + '.',
-    fours: 'This innings has seen ' + count(current.filter((x) => x.runs === 4).length, 'four') + '.',
+      'This innings has seen ' +
+      count(current.filter((x) => x.batRuns === 6).length, 'six', 'sixes') +
+      '.',
+    fours: 'This innings has seen ' + count(current.filter((x) => x.batRuns === 4).length, 'four') + '.',
     boundaries:
       'This innings has seen ' +
-      count(current.filter((x) => x.runs >= 4).length, 'boundary', 'boundaries') +
+      count(current.filter((x) => x.batRuns >= 4).length, 'boundary', 'boundaries') +
       '.',
     over: overTotal(b),
     previous: overTotal(current.findLast((x) => x.endOver)),
@@ -102,6 +101,7 @@ const supported: [keyof ReturnType<typeof facts>, RegExp][] = [
     'bowler',
     /^(?:best bowler|top bowler|leading wicket taker|(?:has |has taken |took )?(?:the )?most wickets)$/,
   ],
+  ['result', /^(?:won(?: (?:the|this) match)?|winner|match result|result)$/],
   ['lastWicket', /^(?:took |got )?(?:the )?last wicket$/],
   ['mostSixes', /^(?:has hit |hit |scored )?(?:the )?most sixes$/],
   ['mostFours', /^(?:has hit |hit |scored )?(?:the )?most fours$/],
@@ -157,8 +157,25 @@ export async function ask(question: string, balls: Ball[], model: Complete) {
       'run',
       'across the match',
     )
-  } else if (wholeMatch && !/^(?:current |live )?score$/.test(core)) return refusal
+  } else if (wholeMatch && intent !== 'result' && !/^(?:current |live )?score$/.test(core))
+    return refusal
   const team = teams[b.innings - 1]
+  if (
+    b.innings === 2 &&
+    /^(?:pak(?:istan)?(?:'s)? (?:score|total)|(?:score|total) of pak(?:istan)?)$/.test(q)
+  ) {
+    const first = balls.findLast((x) => x.innings === 1)
+    if (!first) return refusal
+    data.firstInnings =
+      'Pakistan scored ' +
+      first.score.runs +
+      '/' +
+      first.score.wickets +
+      ' in ' +
+      first.score.overs +
+      ' overs.'
+    intent = 'firstInnings'
+  }
   if (
     [team.code.toLowerCase(), team.name.toLowerCase()].some(
       (t) => q === t + "'s score" || q === t + ' score' || q === 'score of ' + t,
@@ -171,7 +188,7 @@ export async function ask(question: string, balls: Ball[], model: Complete) {
     const name = player[1] ?? player[2]
     const matches = card(current).batters.filter((p) => {
       const full = p.name.toLowerCase().replace('.', '')
-      return full === name || full.split(' ')[1] === name
+      return full === name || full.split(' ').at(-1) === name
     })
     if (matches.length === 1) {
       const p = matches[0]

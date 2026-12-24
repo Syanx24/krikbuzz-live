@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Ball, Snapshot, Session } from '../shared/cricket.ts'
+import { fixture, type Ball, type Snapshot, type Session } from '../shared/cricket.ts'
 
 export const room = '/api/matches/demo'
 export async function api<T>(url: string, body?: object, session?: Session | null): Promise<T> {
@@ -47,7 +47,7 @@ export function wicketBannersEnabled() {
 
 export function useLive() {
   const [feed, setFeed] = useState<Snapshot>(() => ({
-    balls: read<Ball[]>('scorecard', []),
+    balls: read<Ball[]>('scorecard', []).filter((b) => b.fixture === fixture.id),
     chat: [],
     leaderboard: [],
     summaries: [],

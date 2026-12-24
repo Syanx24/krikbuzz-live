@@ -1,6 +1,12 @@
 # Krikbuzz Live
 
-A mobile match centre for a continuous, **simulated** India vs Australia T20. Watch without an account, inspect the scorecard and ask a question. Sign in for over predictions and fan chat.
+A mobile match centre for a continuous **historical replay** of India vs Pakistan at Melbourne Cricket Ground on 23 October 2022. Watch without an account, inspect the scorecard and ask a question. Sign in for over predictions and fan chat.
+
+## The demo match
+
+Room `demo` replays the 2022 ICC Men's T20 World Cup Super 12 match from the first delivery through Ashwin’s winning single. Pakistan score 159/8 and India reach 160/6 on the final ball. All 251 deliveries run at roughly 2.45 seconds each, a little over ten minutes per match. The next replay starts on the next tick. Everyone shares the same timeline. Fans familiar with the match can anticipate the outcomes of over predictions.
+
+The delivery record in [server/mcg2022.ts](server/mcg2022.ts) is adapted from [Cricsheet](https://cricsheet.org/downloads/) match 1298150, available under the [Open Data Commons Attribution License v1.0](https://opendatacommons.org/licenses/by/1-0/). Names are expanded and deliveries grouped by over. For context see the [ICC match report](https://www.icc-cricket.com/news/the-king-lives-kohli-masterclass-helps-india-beat-pakistan-in-mcg-thriller). Timestamps and commentary belong to the simulation.
 
 ## Run locally
 
