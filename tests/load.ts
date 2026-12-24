@@ -63,6 +63,32 @@ async function waitUntil(ready: () => boolean, balls: number) {
   assert(!failure, failure)
 }
 
+// Compare arrivals on the same client clock. This spread is independent of
+// server clock skew and helps distinguish a shared delay from one slow socket.
+function reportFanOut(rows: Receipt[]) {
+  const groups = new Map<number, Receipt[]>()
+  for (const row of rows) {
+    const group = groups.get(row.seq)
+    if (group) group.push(row)
+    else groups.set(row.seq, [row])
+  }
+  let widest = 0
+  for (const [seq, group] of groups) {
+    const arrivals = group.map((r) => r.timestamp + r.latency)
+    const spread = Math.max(...arrivals) - Math.min(...arrivals)
+    widest = Math.max(widest, spread)
+    const times = group.map((r) => r.latency).sort((a, b) => a - b)
+    const max = times.at(-1)!
+    if (max < 500) continue
+    const late = times.filter((ms) => ms >= 1000).length
+    console.log(
+      `Seq ${seq} · min ${times[0]} ms · p50 ${times[Math.ceil(times.length / 2) - 1]} ms · max ${max} ms` +
+        ` · arrival spread ${spread} ms · ${late}/${times.length} at or above 1000 ms`,
+    )
+  }
+  console.log('Largest first-to-last client arrival spread (ms):', widest)
+}
+
 function checkLatency(label: string, values: number[]) {
   values.sort((a, b) => a - b)
   const worst = values.at(-1)!
@@ -85,6 +111,7 @@ try {
   await waitUntil(() => cursors.every((seq) => seq >= end), count)
   const initial = receipts.flat().filter((r) => r.seq > start && r.seq <= end)
   assert.equal(initial.length, total * count)
+  reportFanOut(initial)
   checkLatency(
     `${total} clients, seq ${start + 1}–${end}`,
     initial.map((r) => r.latency),
@@ -118,6 +145,7 @@ try {
   const remaining = receipts.flatMap((rows, i) =>
     rows.filter((r) => r.seq > end && !(i === 0 && r.seq > since && r.seq <= joined)),
   )
+  reportFanOut(remaining)
   checkLatency(
     'Live traffic during and after reconnect',
     remaining.map((r) => r.latency),

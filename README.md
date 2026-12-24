@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-[Open the live match](https://web-production-75800154.up.railway.app) · [Health check](https://web-production-75800154.up.railway.app/api/health) · [Hosted WebSocket test](https://github.com/Syanx24/krikbuzz-live/actions/runs/51641893974)
+[Open the live match](https://web-production-75800154.up.railway.app) · [Health check](https://web-production-75800154.up.railway.app/api/health) · [Hosted WebSocket test history](https://github.com/Syanx24/krikbuzz-live/actions/workflows/hosted.yml)
 
 A mobile match centre for a continuous **historical replay** of India vs Pakistan at Melbourne Cricket Ground on 23 October 2022. Watch without an account, inspect the scorecard and ask a question. Sign in for over predictions and fan chat. On mobile, switch between Commentary and Chat under the live score. On wider screens, chat sits beside commentary. **Ask the match** opens the match Q&A.
 
@@ -55,6 +55,7 @@ Copy [.env.example](.env.example) to an ignored `.env` or use your host's secret
 |GEMINI_API_KEY, GEMINI_MODEL|Server-only [Gemini API](https://ai.google.dev/gemini-api/docs/text-generation) key. Default model `gemini-3.5-flash-lite`. Check availability and quota in [the model catalogue](https://ai.google.dev/gemini-api/docs/models).|
 |ARCHIVE_GAMES|Optional. Set true on producers to losslessly compress older games in PostgreSQL. Monitor storage and keep backups.|
 |SIMULATOR|Defaults to on. Set false only on a dedicated follower. At least one producer must stay up.|
+|SCHEDULED_REPLAY|Set true on producers for a new installation. Local preview enables this automatically. For a rolling upgrade, deploy this version to every gateway before enabling the flag. Once a schedule exists, a restarted producer resumes it. Earlier readers cannot distinguish future balls and must stay offline.|
 |PORT, TRUST_PROXY_HOPS|Port defaults to 3000. Set trusted proxy hops only behind a fixed proxy chain that blocks direct requests.|
 |VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT|Generate keys once with `npx web-push generate-vapid-keys`. Set a real HTTPS contact URL or mailto address. Keep the private key server-side and stable across releases.|
 
@@ -68,6 +69,7 @@ Gemini receives delivery facts, the submitted question or the chat text needed t
 |`npm test`|Scoring, real PostgreSQL migrations and transactions, auth, HTTP contract, WebSocket replay, chat, prediction races, restarts and Gemini SDK against a local test endpoint. Set TEST_REDIS_URL to an isolated Redis server before starting the command to also run cross-gateway relay and two-process failover tests.|
 |`npm run test:browser`|After building, Playwright uses isolated browser contexts with PostgreSQL to exercise account forms, chat, picks, rankings, Ask, alerts, offline recovery and the winning over. It also checks narrow layouts, long names, keyboard focus and reduced motion. Set BROWSER_CHANNEL to another installed Playwright channel if needed.|
 |`npm run load:local -- 50 12`|Starts an isolated PostgreSQL database and HTTP server. Tests 50 sockets, 12 deliveries and a reconnect. Omitting the two arguments defaults to 50 sockets and six deliveries.|
+|`npm run load:local -- 50 12 --slow-refill`|Delays a real database insert by 2.2 seconds in the isolated test, checks the delay occurred, and applies the same one-second limit to all live receipts.|
 |`npm run load -- https://YOUR-HOST 50 12`|Run against your own deployment using synchronized clocks. Requires every measured live receipt below 1000 ms and verifies missed sequence IDs against REST.|
 |`npm run test:push`|After building, opt in to an actual network test of Chrome Web Push. Uses a temporary browser profile, a local test server, a disposable PostgreSQL database and fresh VAPID keys. Verifies service-worker acknowledgements for a test and two successive wickets. Requires Chrome and access to Google’s push service.|
 |`npm run test:gemini`|Opt-in check making up to five real Gemini requests with synthetic inputs. Checks 16 lines of commentary from one batch, a grounded answer, an unsupported forecast, clean and abusive chat, and a three-highlight recap. Uses API quota.|
@@ -88,7 +90,7 @@ The [hosted test](https://github.com/Syanx24/krikbuzz-live/actions/runs/51641893
 
 |Area|Implementation and verification|
 |---|---|
-|M1–M5|Local checks cover server roles, legal overs, reconnects, compressed history, 10/3/0 scoring and rolling chat limits. The public preview passed signup, login, fan rejection at the admin route, prediction locking, duplicate rejection, exact scoring, moderation and the 50-client hosted check.|
+|M1–M5|Local checks cover server roles, legal overs, reconnects, compressed history, 10/3/0 scoring and rolling chat limits. The public preview passed signup, login, fan rejection at the admin route, prediction locking, duplicate rejection, exact scoring and moderation. Earlier hosted tests exposed latency spikes during immediate writes. See the linked run history for individual results and the architecture notes for the new release clock.|
 |M6 and G2|Real Gemini checks passed for a 16-delivery batch, grounded Ask, clean and abusive chat, and three highlights. The deployment also returned a grounded top scorer, a refusal for a forecast, HTTP 422 for abuse, stored AI lines and an AI innings recap. If a batch is interrupted, startup can restore missing lines from exact cached choices in the three most recent games.|
 |M7|A clean Chrome context verified the public app at 320, 390, 768, 1024 and 1440 px with no horizontal overflow, plus offline reload and reconnect. Physical devices and a screen-reader review remain.|
 |G1|Redis Pub/Sub and expiring standings cache exercised with two independent gateway instances and shared PostgreSQL locally. The free preview runs one web instance with private Redis and PostgreSQL.|

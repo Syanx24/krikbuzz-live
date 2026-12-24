@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, isNull, lte, sql } from 'drizzle-orm'
 import type { Express, RequestHandler } from 'express'
 import { authorize } from './auth.ts'
 import { balls, specials } from './schema.ts'
@@ -12,7 +12,7 @@ async function innings(tx: Tx, b: Ball) {
   const rows = await tx
     .select({ payload: balls.payload })
     .from(balls)
-    .where(eq(balls.game, b.game))
+    .where(and(eq(balls.game, b.game), lte(balls.seq, b.seq)))
     .orderBy(asc(balls.seq))
   return rows.map((r) => r.payload).filter((x) => x.innings === b.innings)
 }

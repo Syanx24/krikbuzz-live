@@ -13,6 +13,8 @@ const app = await createApp({
   url,
   interactiveOnly: Boolean(local) && process.argv.includes('--interactive-ai'),
   simulate: SIMULATOR !== 'false',
+  // Upgrade every reader before enabling scheduled inserts on a shared database.
+  buffered: !!local || process.env.SCHEDULED_REPLAY === 'true',
   admin: ADMIN_EMAIL && ADMIN_PASSWORD ? { email: ADMIN_EMAIL, password: ADMIN_PASSWORD } : undefined,
   redis: REDIS_URL,
   dev,

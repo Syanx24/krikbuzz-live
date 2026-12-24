@@ -4,7 +4,7 @@ import { promisify } from 'node:util'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import { and, asc, desc, eq, gt, lte, isNull, sql, count, inArray } from 'drizzle-orm'
-import { delivery } from './simulator.ts'
+import { delivery, targetMs } from './simulator.ts'
 import { settleSpecials } from './markets.ts'
 import { deletedAccount, deletedMessage, type AvatarId } from '../shared/profile.ts'
 import {
@@ -49,9 +49,14 @@ function database(connectionString: string) {
   return drizzle(pool)
 }
 type Database = ReturnType<typeof database>
-export async function latest(db: Database | Parameters<Parameters<Database['transaction']>[0]>[0]) {
-  return (await db.select().from(balls).orderBy(desc(balls.seq)).limit(1))[0]?.payload as
-    Ball | undefined
+type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
+// The scheduled time is fixed when the row is created. All public queries,
+// prediction locks and reconnect cursors share this release boundary.
+const released = () => sql`(${balls.payload}->>'timestamp')::bigint <= ${Date.now()}`
+
+export async function latest(db: Database | Tx) {
+  return (await db.select().from(balls).where(released()).orderBy(desc(balls.seq)).limit(1))[0]
+    ?.payload as Ball | undefined
 }
 
 // The simulator and predictions serialize on the same logical match, including across gateways.
@@ -91,7 +96,7 @@ export class Store {
     const rows = await this.db
       .select()
       .from(balls)
-      .where(and(gt(balls.seq, seq), lte(balls.seq, through)))
+      .where(and(gt(balls.seq, seq), lte(balls.seq, through), released()))
       .orderBy(asc(balls.seq))
       .limit(limit)
     // A missed compaction can leave regular rows on both sides of an archive.
@@ -102,6 +107,8 @@ export class Store {
       page.push(row.payload)
     }
     if (page.length) return page
+    // A caller that asks past the live head cannot read the staged tail.
+    if ((await this.current()).seq <= seq) return []
     const [archive] = await this.db
       .select()
       .from(archives)
@@ -110,11 +117,23 @@ export class Store {
     if (!archive) throw new Error('Missing sequence in stored history')
     return (await unpack(archive.payload)).filter((b) => b.seq > seq && b.seq <= through).slice(0, limit)
   }
-  async game(game: number) {
-    const rows = await this.db.select().from(balls).where(eq(balls.game, game)).orderBy(asc(balls.seq))
+  async game(game: number, through?: number) {
+    const rows = await this.db
+      .select()
+      .from(balls)
+      .where(
+        and(
+          eq(balls.game, game),
+          through === undefined ? undefined : lte(balls.seq, through),
+          released(),
+        ),
+      )
+      .orderBy(asc(balls.seq))
     if (rows.length) return rows.map((r) => r.payload)
     const [archive] = await this.db.select().from(archives).where(eq(archives.game, game))
-    return archive ? unpack(archive.payload) : []
+    return archive
+      ? (await unpack(archive.payload)).filter((b) => through === undefined || b.seq <= through)
+      : []
   }
   // Never compact an active game or the immediately preceding game. Archive
   // and row removal commit together so concurrent readers always have a source.
@@ -144,33 +163,96 @@ export class Store {
       await tx.delete(balls).where(eq(balls.game, game))
     })
   }
+  async hasSchedule() {
+    const rows = await this.db
+      .select({ seq: balls.seq })
+      .from(balls)
+      .where(eq(balls.pending, true))
+      .limit(1)
+    return rows.length > 0
+  }
+  // Only the simulator can see the staged tail. Fetch and replenish in one
+  // transaction so competing producers cannot reserve the same sequence.
+  async schedule(after: number) {
+    return this.db.transaction(async (tx) => {
+      await tx.execute(matchLock)
+      const rows = await tx
+        .select()
+        .from(balls)
+        .where(gt(balls.seq, after))
+        .orderBy(asc(balls.seq))
+        .limit(6)
+      const queue = rows.map((row) => row.payload)
+      if (queue.length > 3) return queue
+      let last = queue.at(-1) ?? (await latest(tx))
+      if (!last || last.seq !== after + queue.length) throw Error('Missing simulator cursor')
+      const additions: Ball[] = []
+      const now = Date.now()
+      while (queue.length < 6) {
+        // A stopped simulator resumes from its last ball rather than inventing
+        // deliveries for the time it was offline. A committed time never moves.
+        last = delivery(last, undefined, Math.max(now, last.timestamp + targetMs))
+        queue.push(last)
+        additions.push(last)
+      }
+      await tx
+        .insert(balls)
+        .values(additions.map((b) => ({ seq: b.seq, game: b.game, payload: b, pending: true })))
+      return queue
+    })
+  }
+  // Claim the oldest released item across gateways. Settlement and clearing
+  // pending commit together. A failed transaction can safely be retried.
+  async finishDue(through: number) {
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(balls)
+        .where(and(eq(balls.pending, true), lte(balls.seq, through), released()))
+        .orderBy(asc(balls.seq))
+        .limit(1)
+        .for('update')
+      if (!row) return
+      const b = row.payload
+      if (b.endOver) {
+        await tx.execute(matchLock)
+        await this.settle(tx, b)
+      }
+      await tx.update(balls).set({ pending: false }).where(eq(balls.seq, b.seq))
+      return b
+    })
+  }
   async append(outcome?: Outcome, interval = 0) {
     return this.db.transaction(async (tx) => {
       await tx.execute(matchLock)
-      const previous = await latest(tx)
+      const [tail] = await tx.select().from(balls).orderBy(desc(balls.seq)).limit(1)
+      // A compatibility-mode worker must never step over a scheduled row.
+      if (tail?.pending || tail?.payload.timestamp > Date.now()) return
+      const previous = tail?.payload
       if (previous?.fixture === fixture.id && Date.now() - previous.timestamp < interval) return
       const b = delivery(previous, outcome)
       await tx.insert(balls).values({ seq: b.seq, game: b.game, payload: b })
-      if (b.endOver) {
-        const where = and(
-          eq(predictions.game, b.game),
-          eq(predictions.innings, b.innings),
-          isNull(predictions.points),
-        )
-        await tx
-          .update(predictions)
-          .set({
-            points: sql`case ${predictions.bucket}
+      if (b.endOver) await this.settle(tx, b)
+      return b
+    })
+  }
+  private async settle(tx: Tx, b: Ball) {
+    const where = and(
+      eq(predictions.game, b.game),
+      eq(predictions.innings, b.innings),
+      isNull(predictions.points),
+    )
+    await tx
+      .update(predictions)
+      .set({
+        points: sql`case ${predictions.bucket}
           when '0-5' then ${points('0-5', b.overRuns)}::integer
           when '6-10' then ${points('6-10', b.overRuns)}::integer
           else ${points('11+', b.overRuns)}::integer end`,
-          })
-          .where(and(where, eq(predictions.over, b.over)))
-        if (b.endInnings) await tx.delete(predictions).where(where)
-        await settleSpecials(tx, b)
-      }
-      return b
-    })
+      })
+      .where(and(where, eq(predictions.over, b.over)))
+    if (b.endInnings) await tx.delete(predictions).where(where)
+    await settleSpecials(tx, b)
   }
   async setCommentary(b: Ball, line: string) {
     // Only enrichment fields may change. Never write an old score snapshot

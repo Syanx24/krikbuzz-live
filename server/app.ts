@@ -17,17 +17,19 @@ import {
 } from './auth.ts'
 import { specialRoutes } from './markets.ts'
 import { minimumSpacingMs, nextDeliveryDelay } from './simulator.ts'
+import { replayClock } from './replayClock.ts'
 import { deletedAccount, type AvatarId } from '../shared/profile.ts'
 import { hub, cursor } from './hub.ts'
 import { aiEnabled, ask, commentary, complete, moderate, summarize, type Complete } from './ai.ts'
 import { replayAI, restoreCommentary } from './replayAI.ts'
 import { abusive } from './abuse.ts'
 import { subscribe, publicKey, notify, testAlert } from './push.ts'
-import { fixture, teams, nextOver, type Outcome } from '../shared/cricket.ts'
+import { fixture, teams, nextOver, type Ball, type Outcome } from '../shared/cricket.ts'
 
 type Options = {
   url: string
   simulate?: boolean
+  buffered?: boolean
   redis?: string
   dev?: boolean
   model?: Complete
@@ -77,10 +79,18 @@ export async function createApp(options: Options) {
     const b = await db.append(outcome, interval)
     if (!b) return
     send(b)
+    enrich(b)
+    return b
+  }
+  function enrich(b: Ball) {
     if (b.endInnings && b.innings === 2 && process.env.ARCHIVE_GAMES === 'true')
       defer(db.archiveCompletedGame(b.game - 2))
     if (b.endOver)
-      defer(events.leaderboard(b.seq).then((leaderboard) => send({ type: 'leaderboard', leaderboard })))
+      defer(
+        events
+          .leaderboard(b.seq, true)
+          .then((leaderboard) => send({ type: 'leaderboard', leaderboard })),
+      )
     defer(
       commentary(b, backgroundModel).then(async (line) => {
         if (!line || closed) return
@@ -106,7 +116,6 @@ export async function createApp(options: Options) {
           }),
       )
     if (b.wicket) defer(notify(db, b))
-    return b
   }
   const previous = await db.last()
   if (previous && replay) defer(restoreCommentary(db, previous))
@@ -122,7 +131,10 @@ export async function createApp(options: Options) {
       const head = issued ?? (await db.current())
       // Schedule from the actual durable delivery, never from transaction
       // completion. A competing producer or admin may have moved the clock.
-      delay = nextDeliveryDelay(head.timestamp, Date.now(), issued ? started : undefined)
+      delay = Math.max(
+        issued ? 0 : 100,
+        nextDeliveryDelay(head.timestamp, Date.now(), issued ? started : undefined),
+      )
       retryMs = 100
     } catch {
       // Recover a transient error promptly without polling a prolonged outage.
@@ -132,7 +144,11 @@ export async function createApp(options: Options) {
     }
     if (!closed) timer = setTimeout(() => void pump(), delay)
   }
-  if (options.simulate !== false)
+  const clock =
+    options.simulate !== false && (options.buffered !== false || (await db.hasSchedule()))
+      ? replayClock(db, initial ?? (await db.current()), send, enrich)
+      : undefined
+  if (options.simulate !== false && !clock)
     timer = setTimeout(() => void pump(), initial ? nextDeliveryDelay(initial.timestamp, Date.now()) : 0)
   app.disable('x-powered-by')
   if (process.env.TRUST_PROXY_HOPS) app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS))
@@ -231,7 +247,7 @@ export async function createApp(options: Options) {
   app.get(base + '/snapshot', async (_, res) => {
     const b = await db.current()
     const [balls, chat, leaderboard, summaries] = await Promise.all([
-      db.game(b.game),
+      db.game(b.game, b.seq),
       db.chats(),
       events.leaderboard(b.seq),
       db.summaries(),
@@ -262,7 +278,9 @@ export async function createApp(options: Options) {
   })
   app.post(base + '/simulate', async (req, res) => {
     await authorize(db, req, true)
-    res.json(await tick())
+    const ball = await (clock ? clock.next() : tick())
+    if (!ball) throw new HttpError(409, 'A delivery is already scheduled.')
+    res.json(ball)
   })
   app.post(base + '/predictions', async (req, res) => {
     res.status(201).json(await db.predict((await authorize(db, req)).id, req.body ?? {}))
@@ -306,7 +324,8 @@ export async function createApp(options: Options) {
       if (!res.writableEnded) controller.abort()
     })
     const question = field(req.body?.question, 300)
-    const balls = await db.game((await db.current()).game)
+    const head = await db.current()
+    const balls = await db.game(head.game, head.seq)
     if (controller.signal.aborted) return
     const answer = await ask(question, balls, options.model, controller.signal)
     if (!controller.signal.aborted) res.json(answer)
@@ -367,6 +386,7 @@ export async function createApp(options: Options) {
     tick,
     async close() {
       closed = true
+      await clock?.close()
       replay?.close()
       clearTimeout(timer)
       events.close()

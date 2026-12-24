@@ -23,4 +23,4 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npm run test:browser
-      - run: npm run load:local
+      - run: npm run load:local -- 50 12 --slow-refill

@@ -49,8 +49,12 @@ export const balls = pgTable(
     seq: integer('seq').primaryKey(),
     game: integer('game').notNull(),
     payload: jsonb('payload').$type<Ball>().notNull(),
+    pending: boolean('pending').notNull().default(false),
   },
-  (t) => [index('game_history').on(t.game, t.seq)],
+  (t) => [
+    index('game_history').on(t.game, t.seq),
+    index('pending_delivery').on(t.seq).where(sql`${t.pending}`),
+  ],
 )
 // One lossless, compressed JSON array per archived game. Keep the original
 // integer range indexed so a fan can replay from inside any old innings.

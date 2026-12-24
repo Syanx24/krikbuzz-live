@@ -13,7 +13,7 @@ import { replay } from './mcg2022.ts'
 
 // Leave 1.1 s of headroom for scheduler and storage jitter. Start the next
 // transaction up to 100 ms early to cover the observed wait for the match lock.
-const targetMs = 1900
+export const targetMs = 1900
 export const minimumSpacingMs = 1800
 
 export function nextDeliveryDelay(timestamp: number, now: number, started = timestamp) {

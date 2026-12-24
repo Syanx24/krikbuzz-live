@@ -25,7 +25,8 @@ export async function hub(server: Server, db: DeliveryStore, url?: string) {
   const origin = randomUUID()
   let relay: (data: string) => void = () => {}
   let stopRedis = () => {}
-  let cachedBoard: (seq: number) => ReturnType<Store['leaderboard']> = () => db.leaderboard()
+  let cachedBoard: (seq: number, refresh?: boolean) => ReturnType<Store['leaderboard']> = () =>
+    db.leaderboard()
   let checking: ReturnType<Store['current']> | undefined
   function currentHead() {
     checking ??= db.current().finally(() => {
@@ -101,9 +102,9 @@ export async function hub(server: Server, db: DeliveryStore, url?: string) {
     // The client retries in the background, restoring Pub/Sub when it connects.
     const connecting = Promise.all([pub.connect(), sub.connect()])
     const channel = (process.env.REDIS_PREFIX || 'krikbuzz') + ':demo'
-    cachedBoard = async (seq) => {
+    cachedBoard = async (seq, refresh) => {
       const key = channel + ':board:m4:' + seq
-      const value = await pub.get(key).catch(() => null)
+      const value = refresh ? null : await pub.get(key).catch(() => null)
       if (value) return db.withCurrentFans(JSON.parse(value))
       const entries = await db.leaderboard()
       const scores = entries.map(({ name, avatar, ...score }) => score)
