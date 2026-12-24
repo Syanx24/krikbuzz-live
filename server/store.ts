@@ -80,13 +80,21 @@ export class Store {
     return last
   }
   async since(seq: number, through: number, limit = 128) {
+    if (seq >= through) return []
     const rows = await this.db
       .select()
       .from(balls)
       .where(and(gt(balls.seq, seq), lte(balls.seq, through)))
       .orderBy(asc(balls.seq))
       .limit(limit)
-    if (seq >= through || rows[0]?.seq === seq + 1) return rows.map((r) => r.payload)
+    // A missed compaction can leave regular rows on both sides of an archive.
+    // Stop at its boundary so the next cursor reads the archived deliveries.
+    const page: Ball[] = []
+    for (const row of rows) {
+      if (row.seq !== seq + page.length + 1) break
+      page.push(row.payload)
+    }
+    if (page.length) return page
     const [archive] = await this.db
       .select()
       .from(archives)
