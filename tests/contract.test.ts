@@ -128,6 +128,7 @@ test('chat fan-out, abuse 422 and rolling quota', async (t) => {
   for (let i = 0; i < 5; i++) assert.equal((await post()).status, 201)
   assert.equal(JSON.parse((await first)[0].toString()).type, 'chat')
   assert.equal((await post()).status, 429)
+  assert.equal((await request(room + 'chat', { text: 'you idiot' }, token)).status, 422)
   const other = (await request('auth/signup', { ...fan, email: 'other@example.test' })).data.token
   assert.equal((await request(room + 'chat', { text: 'you idiot' }, other)).status, 422)
   assert.equal((await request(room + 'chat')).data.chat.length, 5)
@@ -198,34 +199,41 @@ test(
   },
 )
 
-test('REST and socket replay cross an archived game between regular rows', { timeout: 60000 }, async (t) => {
-  const { db, request, close, socket } = await fixture()
-  t.after(close)
-  for (let i = 0; i < 62; i++) await db.append('W')
-  const head = await db.current()
-  assert(head.game >= 4)
-  const first = await db.game(1)
-  const since = first.at(-1)!.seq - 2
-  const path = room + 'balls?since=' + since
-  const before: Ball[] = (await request(path)).data.balls
-  await db.archiveCompletedGame(2)
-  assert.deepEqual(await db.since(since, head.seq), first.slice(-2))
-  assert.deepEqual((await request(path)).data.balls, before)
+test(
+  'REST and socket replay cross an archived game between regular rows',
+  { timeout: 60000 },
+  async (t) => {
+    const { db, request, close, socket } = await fixture()
+    t.after(close)
+    for (let i = 0; i < 62; i++) await db.append('W')
+    const head = await db.current()
+    assert(head.game >= 4)
+    const first = await db.game(1)
+    const since = first.at(-1)!.seq - 2
+    const path = room + 'balls?since=' + since
+    const before: Ball[] = (await request(path)).data.balls
+    await db.archiveCompletedGame(2)
+    assert.deepEqual(await db.since(since, head.seq), first.slice(-2))
+    assert.deepEqual((await request(path)).data.balls, before)
 
-  const ids: number[] = []
-  const ws = socket(since)
-  await new Promise<void>((resolve, reject) => {
-    ws.once('error', reject)
-    ws.once('close', () => reject(new Error('Socket closed before replay completed')))
-    ws.on('message', (raw) => {
-      const event = JSON.parse(raw.toString())
-      if (event.type !== 'ball') return
-      ids.push(event.seq)
-      if (event.seq === head.seq) resolve()
+    const ids: number[] = []
+    const ws = socket(since)
+    await new Promise<void>((resolve, reject) => {
+      ws.once('error', reject)
+      ws.once('close', () => reject(new Error('Socket closed before replay completed')))
+      ws.on('message', (raw) => {
+        const event = JSON.parse(raw.toString())
+        if (event.type !== 'ball') return
+        ids.push(event.seq)
+        if (event.seq === head.seq) resolve()
+      })
     })
-  })
-  assert.deepEqual(ids, Array.from({ length: head.seq - since }, (_, i) => since + i + 1))
-})
+    assert.deepEqual(
+      ids,
+      Array.from({ length: head.seq - since }, (_, i) => since + i + 1),
+    )
+  },
+)
 
 test('restart preserves scores, picks and accounts', async () => {
   const url = await cluster.fresh()

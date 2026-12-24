@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { ArrowUpRight, ChartNoAxesColumn, MapPin, Newspaper, UsersRound } from 'lucide-react'
-import { fixture, teams, type Ball, card } from '../shared/cricket.ts'
+import { ArrowUpRight, MapPin, Newspaper } from 'lucide-react'
+import { fixture, teams, type Ball } from '../shared/cricket.ts'
 import { Flag, Portrait, Token } from './Match.tsx'
-import { overEnd, partnerships } from './matchMath.ts'
+import { overEnd } from './matchMath.ts'
 
 const sources = {
   match: 'https://www.bcci.tv/matches/f7db94d0-6222-4b75-97ac-8b34caf4cb70/More/match-details',
@@ -11,9 +11,7 @@ const sources = {
     'https://www.icc-cricket.com/news/broadcast-details-of-the-icc-mens-t20-world-cup-2022-announced',
   standings:
     'https://www.icc-cricket.com/news/group-2-final-standings-last-day-drama-sees-south-africa-crash-out-and-pakistan-progress',
-  report:
-    'https://www.icc-cricket.com/news/the-king-lives-kohli-masterclass-helps-india-beat-pakistan-in-mcg-thriller',
-  cricket: 'https://www.cricket.com.au/news/3319263/kohli-masterclass-leads-india-to-unthinkable-wc-win',
+  squads: 'https://www.icc-cricket.com/news/all-the-squads-for-icc-mens-t20-world-cup-2022',
 }
 function Credit({ url, label }: { url: string; label: string }) {
   return (
@@ -75,49 +73,103 @@ export function Info() {
         <p>Star Sports on TV and Disney+ Hotstar online.</p>
         <Credit url={sources.broadcast} label="Broadcast details · ICC" />
       </section>
-      <section className="paper panel terms">
-        <h2>Reading this replay</h2>
-        <p>
-          CRR is the current run rate per six legal balls. RRR is the required rate for the chase. NRR
-          here is the batting side’s provisional match rate minus the opposition’s rate. It appears once
-          both teams have faced a legal ball. Tournament NRR is shown separately in Points table.
-        </p>
-        <p>
-          The player in a faded kit has just been dismissed or finished bowling an over. An asterisk
-          marks the next striker.
-        </p>
-        <p>
-          Deliveries adapted from <Credit url="https://cricsheet.org/downloads/" label="Cricsheet" />{' '}
-          under <Credit url="https://opendatacommons.org/licenses/by/1-0/" label="ODC-By 1.0" />.
-        </p>
-      </section>
     </div>
   )
 }
 
+// Match-day squads. The XI stays in the same batting order as the delivery log.
+const bench = [
+  ['Fakhar Zaman', 'Khushdil Shah', 'Mohammad Wasim Jr', 'Mohammad Hasnain'],
+  ['Rishabh Pant', 'Deepak Hooda', 'Yuzvendra Chahal', 'Harshal Patel'],
+]
+const coaches = ['Saqlain Mushtaq', 'Rahul Dravid']
+function playerRole(name: string) {
+  if (coaches.includes(name)) return 'Head coach'
+  if (['Mohammad Rizwan', 'Dinesh Karthik', 'Rishabh Pant'].includes(name)) return 'WK-batter'
+  if (
+    [
+      'Iftikhar Ahmed',
+      'Shadab Khan',
+      'Mohammad Nawaz',
+      'Axar Patel',
+      'Hardik Pandya',
+      'Deepak Hooda',
+      'Khushdil Shah',
+    ].includes(name)
+  )
+    return 'All-rounder'
+  if (
+    [
+      'Shaheen Shah Afridi',
+      'Haris Rauf',
+      'Naseem Shah',
+      'Ravichandran Ashwin',
+      'Mohammed Shami',
+      'Bhuvneshwar Kumar',
+      'Arshdeep Singh',
+      'Yuzvendra Chahal',
+      'Harshal Patel',
+      'Mohammad Wasim Jr',
+      'Mohammad Hasnain',
+    ].includes(name)
+  )
+    return 'Bowler'
+  return 'Batter'
+}
+
 export function Squads() {
+  const groups = [
+    { title: 'Playing XI', members: teams.map((t) => t.players) },
+    { title: 'Bench', members: bench },
+    { title: 'Support staff', members: coaches.map((name) => [name]) },
+  ]
   return (
-    <div className="infoGrid">
-      {teams.map((team, i) => (
-        <section className="paper panel" key={team.code}>
-          <h2>
-            <Flag india={i === 1} />
-            {team.name} · Playing XI
+    <section className="paper panel squads" aria-label="Squads">
+      <div className="teamNames">
+        {teams.map((team, index) => (
+          <h2 key={team.code}>
+            <Flag india={index === 1} />
+            {team.name}
           </h2>
-          <ol className="lineup">
-            {team.players.map((name, index) => (
-              <li key={name}>
-                <small>{index + 1}</small>
-                <Portrait name={name} india={i === 1} bowler={index >= 7} />
-                <b>{name}</b>
-                {['Rohit Sharma', 'Babar Azam'].includes(name) && <small>Captain</small>}
-                {['Dinesh Karthik', 'Mohammad Rizwan'].includes(name) && <small>Keeper</small>}
+        ))}
+      </div>
+      {groups.map(({ title, members }) => (
+        <div className="squadGroup" key={title}>
+          <h3>{title}</h3>
+          <ol>
+            {members[0].map((_, row) => (
+              <li key={row}>
+                {members.map((names, index) => {
+                  const name = names[row]
+                  const captain = ['Babar Azam', 'Rohit Sharma'].includes(name)
+                  const keeper = ['Mohammad Rizwan', 'Dinesh Karthik'].includes(name)
+                  const role = playerRole(name)
+                  return (
+                    <div className="squadMember" key={name}>
+                      <Portrait
+                        name={name}
+                        india={index === 1}
+                        bowler={role === 'Bowler' || role === 'Head coach'}
+                      />
+                      <div>
+                        <span className="sr-only">{teams[index].name} </span>
+                        <b>
+                          {name}
+                          {captain && <abbr title="Captain"> (C)</abbr>}
+                          {keeper && <abbr title="Wicketkeeper"> (WK)</abbr>}
+                        </b>
+                        <small>{role}</small>
+                      </div>
+                    </div>
+                  )
+                })}
               </li>
             ))}
           </ol>
-        </section>
+        </div>
       ))}
-    </div>
+      <Credit url={sources.squads} label="2022 World Cup squads · ICC" />
+    </section>
   )
 }
 
@@ -139,17 +191,18 @@ export function Standings() {
       <table className="groupTable">
         <thead>
           <tr>
-            {['Team', 'W', 'L', 'NR', 'Pts', 'NRR'].map((k) => (
-              <th key={k}>{k}</th>
+            {['Rank', 'Team', 'W', 'L', 'NR', 'Pts', 'NRR'].map((k) => (
+              <th key={k} scope="col">
+                {k}
+              </th>
             ))}
           </tr>
         </thead>
         <tbody>
-          {group.map(([name, ...stats]) => (
+          {group.map(([name, ...stats], index) => (
             <tr key={name}>
-              <td>
-                <b>{name}</b>
-              </td>
+              <td>{index + 1}</td>
+              <th scope="row">{name}</th>
               {stats.map((x, j) => (
                 <td key={j}>{x}</td>
               ))}
@@ -213,71 +266,11 @@ export function OverList({ balls }: { balls: Ball[] }) {
   )
 }
 
-export function Headlines({ balls }: { balls: Ball[] }) {
-  const b = balls.at(-1)!
-  const team = teams[b.innings - 1]
-  const history = balls.filter((x) => x.innings === b.innings)
-  const player = card(history).batters.sort((a, c) => c.runs - a.runs)[0]
-  const wicket = history.findLast((x) => x.wicket)
+export function Headlines() {
   return (
-    <div className="infoGrid">
-      <section className="paper panel news">
-        <h2>
-          <Newspaper />
-          Latest from the replay
-        </h2>
-        <h3>
-          {team.name} {b.score.runs}/{b.score.wickets} after {b.score.overs} overs
-        </h3>
-        <p>
-          {player.name} has {player.runs} from {player.balls} balls. {b.commentary}
-        </p>
-        {wicket && (
-          <>
-            <h3>Last wicket · {wicket.batter}</h3>
-            <p>{wicket.commentary}</p>
-          </>
-        )}
-      </section>
-      <section className="paper panel news">
-        <h2>From the archive</h2>
-        <p className="hint">These reports include the final result.</p>
-        <Credit url={sources.report} label="ICC · How the MCG chase unfolded" />
-        <Credit url={sources.cricket} label="Cricket Australia · Kohli at Melbourne" />
-        <Credit url={sources.standings} label="ICC · The final day of Group 2" />
-      </section>
-    </div>
-  )
-}
-
-export function Pulse({ balls, graphs }: { balls: Ball[]; graphs: () => void }) {
-  const last = balls.at(-1)!
-  const history = balls.filter((x) => x.innings === last.innings)
-  const pair = partnerships(history).at(-1)!
-  const overs = overEnd(history).slice(-6)
-  const peak = Math.max(10, ...overs.map((o) => o.overRuns))
-  return (
-    <section className="panel pulse">
-      <h2>
-        <UsersRound />
-        {pair.ended ? 'Last partnership' : 'Partnership'}
-      </h2>
-      <strong>
-        {pair.runs} <small>off {pair.legal} balls</small>
-      </strong>
-      <p>{pair.names.join(' & ')}</p>
-      <div className="recentRuns">
-        {overs.map((o) => (
-          <div key={o.over}>
-            <b>{o.overRuns}</b>
-            <i style={{ transform: 'scaleY(' + Math.max(0.03, o.overRuns / peak) + ')' }} />
-            <small>{o.over}</small>
-          </div>
-        ))}
-      </div>
-      <button onClick={graphs}>
-        <ChartNoAxesColumn size={18} /> Explore match graphs <ArrowUpRight size={16} />
-      </button>
-    </section>
+    <p className="news panel">
+      <Newspaper aria-hidden size={18} />
+      No news right now.
+    </p>
   )
 }

@@ -22,7 +22,7 @@ The only room is `demo`. Unknown IDs are rejected. The server replays the Melbou
 
 The script records bowling changes, scoring events and dismissals. The engine computes strike changes and every total. Bat runs are separate from team runs. Wides are excluded from balls faced. Byes and leg byes are excluded from bowling figures. A run-out counts only against the team. The final over includes a six on a no-ball (seven team runs), a wide that preserves the free hit, three byes, a stumping, a wide and the winning single. The server never sends future events in a match snapshot.
 
-1. A producer wakes roughly every 2.45 seconds. Under a PostgreSQL transaction advisory lock for the demo it checks whether a delivery is due. Another producer can race and lose, then schedule from the committed timestamp. Keep host clocks synchronized. An authenticated admin can also trigger an immediate delivery.
+1. A producer wakes roughly every 1.9 seconds, scheduled from the last stored delivery. A 1.8-second minimum spacing leaves room for scheduler jitter. A failed write gets an initial 100 ms retry, rising to 1.6 seconds. Under a PostgreSQL transaction advisory lock for the demo it checks whether a delivery is due. Another producer can race and lose, then schedule from the committed timestamp. Keep host clocks synchronized. An authenticated admin can also trigger an immediate delivery.
 2. The scoring function assigns last committed seq + 1. Wides and no-balls carry a sequence number and contribute to runs. Only legal deliveries increment legalBalls. Display overs as quotient.remainder under division by six. Run rate is six times total runs divided by legal balls, or zero before the first legal ball. End on all out, 120 legal balls or reaching the target. Never reuse a seq at a game boundary.
 3. In the same transaction write the ball, grade the finished over and discard any unplayed prediction cancelled by an early finish. An aborted transaction consumes no permanent seq.
 4. After commit, serialize the ball once and send it to local fans. Publish to Redis with an instance identifier to suppress echoes. Commentary, standings, highlights and wicket pushes run separately. A score can never be held up waiting for Gemini. A crash after commit can lose optional enrichments. Their recovery would require a transactional outbox.
@@ -37,7 +37,9 @@ The score renders directly from the latest accepted ball. A separate sequence ma
 
 ### Match analysis
 
-All six graphs read the current replay up to the last committed delivery. The worm, run-rate and bar views use the last ball of each over, including the unfinished over. Both partners share the stand's extras and the dismissal delivery counts toward that stand. The win estimate uses a baseline of eight runs per over, wickets relative to balls faced and a narrowing margin as the chase progresses. It is illustrative and has no role in grading. Boundary directions are approximate sectors keyed by the Melbourne delivery index.
+All six graphs read the current replay up to the last committed delivery. The worm, run-rate and bar views use the last ball of each over, including the unfinished over. Both partners share the stand's extras and the dismissal delivery counts toward that stand. The win estimate uses a baseline of eight runs per over, wickets relative to balls faced and a narrowing margin as the chase progresses. It is illustrative and has no role in grading.
+
+The wagon wheel takes runs only from committed `batRuns`. Boundary directions use Melbourne delivery indices. Singles, doubles and triples use a separate ordered list of approximate sectors for each innings. The wheel assigns sectors before filtering or mirroring for left-handed batters. A manual selection stores the sequence of the latest scoring shot. It expires as soon as that sequence changes, including on replay after reconnecting. A wide, a bye or a commentary edit leaves it in place.
 
 ## Tables and invariants
 
@@ -47,9 +49,10 @@ All six graphs read the current replay up to the last committed delivery. The wo
 |balls|seq primary key, game plus seq index, JSONB delivery and score snapshot. Only enrichment fields change after insertion. Snapshots simplify replay at the cost of duplicated fields.|
 |ball_archives|Optional gzip-compressed JSON by game, with first and last seq for range lookup. Retains every delivery.|
 |predictions|Primary key on user, game, innings, over. The same lock as the simulator protects cutoff checks. Nullable points distinguish pending from a scored miss.|
-|specials|One choice per user, game, innings and wicket number or batter milestone. The server recalculates open questions under the match lock. The original question and answer index are immutable. Correct picks earn five points when the outcome is known at over end.|
-|chat, quota|Persist accepted text and author. An owner deletion replaces the stored text with a tombstone. A per-user advisory lock serializes quota reservation before moderation. Attempts count toward five in a rolling ten seconds.|
+|specials|One practice choice per user, game, innings and question ID. Check the question under the match lock and resolve it at over end. New choices store null points. The official leaderboard reads only settled over predictions, so old challenge rewards cannot inflate a ranking.|
+|chat, quota|Persist accepted text and author. An owner deletion replaces the stored text with a tombstone. A per-user advisory lock serializes quota reservation before moderation. After an immediate check for known abuse, attempts count toward five in a rolling ten seconds.|
 |summaries|One recap per game and innings with three highlights.|
+|replay_choices|Digest of model, task, instruction and ordered input paired with a validated commentary or recap choice. Contains no fan text.|
 |push|Subscription endpoint and keys. Remove expired subscriptions after a 404 or 410. Do not log endpoints or credentials.|
 
 With ARCHIVE_GAMES=true, at the end of a game the producer selects the complete game two games earlier. It checks continuity, stores the compressed payload and verifies a decompression round trip before deleting those individual rows in the same transaction. Readers fall back to the archive when the requested next seq is no longer in balls. This trades decompression on old replays for smaller storage. It does not remove the need for backups. Monitor growth, vacuum and disk capacity.
@@ -65,13 +68,13 @@ Schema lives in server/schema.ts. Drizzle migrations are tracked in drizzle/. Ga
 |GET /api/health|{"status":"ok"}|
 |POST /api/auth/signup|{email,password,name} → {token,user}. Signup always creates a fan.|
 |POST /api/auth/login|{email,password} → {token,user}. Use Authorization: Bearer TOKEN on protected routes.|
-|GET, PATCH, DELETE /api/auth/me|Bearer session required. Read or update username and optional private preferences. Deletion requires the current password, removes fan sessions, picks and quota, and anonymizes messages.|
+|GET, PATCH, DELETE /api/auth/me|Bearer session required. The public username and avatar ID update through profile events. Chat and standings read the current avatar even on a cached score lookup. Cricket preferences stay private. Deletion requires the current password, removes fan sessions, picks and quota, and anonymizes messages.|
 |GET /api/matches|{matches} with demo, latest seq, innings, one-based over, score and nextOver.|
 |GET /api/matches/:id/balls?since=N|{balls} strictly after N through the head captured at request start. A missing N means zero. Full history can grow large.|
 |GET /api/matches/:id/snapshot|Current game, chat, leaderboard and recent recaps for a fast first paint.|
 |WS /ws?matchId=demo&since=N|JSON events. Every delivery has type ball and integer seq. Additional types are chat, profile, leaderboard, commentary and summary. Omit since for live-only.|
 |POST /api/matches/:id/predictions|Authenticated {innings,over,bucket}. The client can include game to detect stale submissions. Allowed buckets are 0-5, 6-10 and 11+. Invalid input 400, duplicate or locked 409.|
-|GET, POST /api/matches/:id/specials|Authenticated recent picks or a new {game,innings,id,choice,over}. The wicket option requires the displayed over. Stale and duplicate picks return 409.|
+|GET, POST /api/matches/:id/specials|Authenticated recent picks or a new {game,innings,id,choice,over}. Wicket and practice questions require the supplied question’s over. Stale and duplicate picks return 409.|
 |GET /api/matches/:id/leaderboard|{leaderboard} with up to 100 fans ordered by points, exact hits and stable user ID.|
 |POST /api/matches/:id/chat|Authenticated {text}. Blocked messages return 422 and quota excess returns 429.|
 |DELETE /api/matches/:id/chat/:messageId|Only the author may remove a message. The chat event replaces the existing row by ID.|
@@ -83,6 +86,8 @@ Schema lives in server/schema.ts. Drizzle migrations are tracked in drizzle/. Ga
 
 The API over is one-based. A commentary label of 7.2 means the second legal-ball position of over eight. The open prediction always targets the next over, even if the first delivery of this one was illegal. The final over opens the next innings or game. Exact picks score 10, adjacent buckets 3, opposite buckets 0. A partial final over counts as completed. The leaderboard is cumulative across games. Redis caches its derived rows for ten seconds under a sequence-specific key, so the next committed ball changes the key.
 
+The live challenge grid fills the remaining slots with practice questions about the next unopened over. In over 20 or with six runs or fewer to chase, the grid narrows to three and practice questions concern the final delivery. `shared/markets.ts` derives both eligibility and results from committed balls. A null result means pending. A practice result of -1 means the innings ended before that over began and is excluded from accuracy. The standings query requires non-null points, so practice cannot change points, pick counts or tie-breaks.
+
 ## AI boundaries
 
 The server calls four Gemini tasks. No generated prose is accepted as a source of statistics.
@@ -92,8 +97,10 @@ The server calls four Gemini tasks. No generated prose is accepted as a source o
 - **Moderation.** Local checks catch common abusive terms. Gemini reviews remaining text as untrusted input. Only an explicit ALLOW passes when the model answers. A configured provider outage pauses chat. A keyless development run uses a weaker local filter.
 - **Highlights.** Combine the final score with two distinct validated facts selected by Gemini, or a deterministic fallback. The client shows the three lines under Highlights.
 
-Each operation has separate concurrency limits and a separate backoff after errors. The SDK sends a 15-second deadline to Google. A local abort signal stops waiting for Ask after three seconds and for all other requests after 12 seconds. Retries inside a single request are disabled. An explicit provider safety block on chat also returns 422. Monitor real quota, cost and response quality. The generated elements have limited stylistic variety in exchange for predictable facts.
+Each task has a concurrency cap. A 429 starts a shared cooldown using provider retry details, including the Pacific reset for a daily limit. Other failures back off per task. The SDK uses a 15-second server deadline and one attempt. Local waits are three seconds for Ask, 7.5 seconds for chat and 12 seconds for background work. The server reuses exact moderation verdicts and Ask intent tokens in memory for up to five minutes. The answer itself always comes from the current scorecard.
+
+Each gateway batches up to 16 already-played, uncached deliveries and flushes a partial batch after 35 seconds. The model chooses a pair of indices independently per record. An unexpected array length rejects the entire response. Each choice can reference only the original ball’s clauses. A cold start can show local lines during warm-up. Duplicate prompts share pending work. A repeated replay uses the saved Gemini choice only when the model, instruction and every clause match. Recaps use the same durable cache and bypass the commentary queue. Invalid responses and fallbacks are never saved as model choices. An interrupted process loses its pending queue and tries missing choices on the next loop.
 
 ## Capacity and operations
 
-At 100,000 sockets, a 1 KB message every 2.45 seconds means roughly 41 MB/s of payload before framing, TLS, chat and retries. This is a sizing estimate. The current local benchmark uses 50 clients. Measure socket memory, event-loop delay, egress, database pool wait and reconnect bursts before scaling. Partition gateways by match, rate-limit reconnects with jitter, share serialized replay batches, batch AI work, and use a durable outbox for enrichment. Leaderboard aggregation over the entire predictions table will eventually need incremental totals. Cap replay backlogs and keep the immutable history accessible by indexed cursor. Do not infer hosted latency from a laptop benchmark.
+At 100,000 sockets, a 1 KB message every 1.9 seconds means roughly 53 MB/s of payload before framing, TLS, chat and retries. This is a sizing estimate. The current local benchmark uses 50 clients. Measure socket memory, event-loop delay, egress, database pool wait and reconnect bursts before scaling. Partition gateways by match, rate-limit reconnects with jitter, share serialized replay batches, batch AI work, and use a durable outbox for enrichment. Leaderboard aggregation over the entire predictions table will eventually need incremental totals. Cap replay backlogs and keep the immutable history accessible by indexed cursor. Do not infer hosted latency from a laptop benchmark.

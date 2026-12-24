@@ -1,0 +1,26 @@
+.pickZone .primary.pickLock svg {
+  width: 20px;
+  height: 20px;
+  overflow: visible;
+}
+.pickLock .shackle {
+  transform-origin: 7px 11px;
+}
+.pickLock:not(.locked) .shackle {
+  transform: rotate(-18deg);
+}
+.pickLock .lockTick {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+.pickLock.locked .lockTick {
+  stroke-dashoffset: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pickLock:enabled .shackle {
+    transition: transform 180ms ease;
+  }
+  .pickLock:enabled:is(:hover, :focus-visible) .shackle {
+    transform: translateY(-1px) rotate(-26deg);
+  }
+}

@@ -16,6 +16,10 @@ import type { PushSubscription } from 'web-push'
 import type { Preferences } from '../shared/profile.ts'
 
 const millis = (name: string) => bigint(name, { mode: 'number' }).notNull()
+export const replayChoices = pgTable('replay_choices', {
+  digest: text('digest').primaryKey(),
+  token: text('token').notNull(),
+})
 export const users = pgTable(
   'users',
   {

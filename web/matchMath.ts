@@ -12,6 +12,7 @@ export function partnerships(history: Ball[]) {
     number: number
     ended: boolean
     bat: Record<string, number>
+    faced: Record<string, number>
     extras: number
   }[] = []
   for (const b of history) {
@@ -23,6 +24,7 @@ export function partnerships(history: Ball[]) {
         runs: 0,
         legal: 0,
         bat: { [b.batter]: 0, [b.partner]: 0 },
+        faced: { [b.batter]: 0, [b.partner]: 0 },
         extras: 0,
         ended: false,
       }
@@ -30,6 +32,8 @@ export function partnerships(history: Ball[]) {
     }
     p.runs += b.runs
     p.bat[b.batter] += b.batRuns
+    // As on the scorecard, a no-ball can count as a ball faced, a wide cannot.
+    if (b.outcome !== 'Wd' && b.outcome !== '3Wd') p.faced[b.batter]++
     p.extras += b.runs - b.batRuns
     p.legal += Number(b.legal)
     p.ended = b.wicket || b.endInnings
@@ -107,4 +111,148 @@ export const bearings: Record<string, number> = {
   'Backward square leg': 116,
   Straight: 0,
   'Square leg': 90,
+}
+
+// Approximate destinations of singles, doubles and triples in batting order.
+// India Today (Pakistan), NDTV Sports (India), Cricket World for Pakistan 9.3.
+// This list contains no scores or timings. Advance once per qualifying hit
+// in the full innings, before applying any batter, shot or position filter.
+const runningSectors = [
+  [
+    'Mid-off',
+    'Fine leg',
+    'Square leg',
+    'Square leg',
+    'Square leg',
+    'Midwicket',
+    'Square leg',
+    'Square leg',
+    'Midwicket',
+    'Third man',
+    'Midwicket',
+    'Fine leg',
+    'Long-on',
+    'Long-off',
+    'Cover',
+    'Point',
+    'Point',
+    'Third man',
+    'Straight',
+    'Deep midwicket',
+    'Midwicket',
+    'Long-off',
+    'Midwicket',
+    'Point',
+    'Mid-off',
+    'Cover',
+    'Cover',
+    'Square leg',
+    'Cover',
+    'Point',
+    'Long-on',
+    'Square leg',
+    'Mid-on',
+    'Point',
+    'Point',
+    'Point',
+    'Backward square leg',
+    'Cover',
+    'Fine leg',
+    'Backward square leg',
+    'Third man',
+    'Backward point',
+    'Backward square leg',
+    'Mid-off',
+  ],
+  [
+    'Fine leg',
+    'Square leg',
+    'Point',
+    'Cover',
+    'Third man',
+    'Mid-off',
+    'Cover',
+    'Cover',
+    'Square leg',
+    'Point',
+    'Third man',
+    'Cover',
+    'Square leg',
+    'Cover',
+    'Long-on',
+    'Square leg',
+    'Cover',
+    'Mid-on',
+    'Square leg',
+    'Long-off',
+    'Long-off',
+    'Cover',
+    'Long-on',
+    'Deep midwicket',
+    'Square leg',
+    'Mid-on',
+    'Cover',
+    'Cover',
+    'Cover',
+    'Deep midwicket',
+    'Long-on',
+    'Midwicket',
+    'Third man',
+    'Midwicket',
+    'Cover',
+    'Deep midwicket',
+    'Long-off',
+    'Midwicket',
+    'Midwicket',
+    'Midwicket',
+    'Deep midwicket',
+    'Midwicket',
+    'Long-on',
+    'Square leg',
+    'Third man',
+    'Mid-off',
+    'Midwicket',
+    'Deep midwicket',
+    'Extra cover',
+    'Deep midwicket',
+    'Square leg',
+    'Cover',
+    'Midwicket',
+    'Point',
+    'Deep midwicket',
+    'Cover',
+    'Long-on',
+    'Long-on',
+    'Long-on',
+    'Mid-off',
+  ],
+]
+
+export const runValues = [1, 2, 3, 4, 6] as const
+export type Shot = Ball & { sector: string; angle: number; radius: number }
+
+export function wheelShots(balls: Ball[]) {
+  const running = [0, 0]
+  const placed: Shot[] = []
+  for (const b of balls) {
+    if (!b.batRuns) continue
+    const boundary = b.batRuns >= 4
+    const sector = boundary
+      ? shots[b.deliveryIndex]
+      : runningSectors[b.innings - 1][running[b.innings - 1]++]
+    if (!sector) continue
+    const repeat = placed.filter(
+      (s) =>
+        s.innings === b.innings &&
+        s.sector === sector &&
+        (boundary ? s.batRuns >= 4 : s.batRuns === b.batRuns),
+    ).length
+    // Keep every hit inside its sector. Separate repeated singles on short
+    // staggered rings instead of rotating them into a neighbouring position.
+    const step = ['Long-on', 'Mid-off', 'Midwicket'].includes(sector) ? -5 : 5
+    const angle = bearings[sector] + (boundary ? repeat * step : (repeat % 3) * step)
+    const radius = [0, 49, 88, 110, 130, 0, 144][b.batRuns] + (boundary ? 0 : 9 * Math.floor(repeat / 3))
+    placed.push({ ...b, sector, angle, radius })
+  }
+  return placed
 }

@@ -9,6 +9,7 @@ import {
   type Complete,
 } from '../server/ai.ts'
 import { delivery } from '../server/simulator.ts'
+import { batchCommentary } from '../server/replayAI.ts'
 import type { Ball, Outcome } from '../shared/cricket.ts'
 
 // Explicitly opt in with npm run test:gemini. Only synthetic cricket data leaves this process.
@@ -35,9 +36,13 @@ async function check(name: string, run: () => Promise<string>) {
 }
 console.log('Testing Gemini model', process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite')
 await check('Delivery commentary', async () => {
-  const result = await commentary(history[0], model)
-  assert(result && /six|6/i.test(result))
-  return result
+  const batch = batchCommentary(model)
+  const lines = await Promise.all(
+    history.slice(0, 16).map((b) => commentary(b, (_, data) => batch.add(data))),
+  )
+  assert.equal(lines.filter(Boolean).length, 16)
+  assert.match(lines[0]!, /six|6/i)
+  return '16 individual lines from one Gemini batch. First line — ' + lines[0]
 })
 await check('Ask the match', async () => {
   const result = await ask('Who is the top scorer?', history, model)

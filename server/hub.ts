@@ -11,8 +11,11 @@ export function cursor(raw: unknown, fallback = 0) {
   return +raw
 }
 
-// Batch replay readers independently. Re-read storage on a gap, including lost Redis events.
-export async function hub(server: Server, db: Store, url?: string) {
+type DeliveryStore = Pick<Store, 'last' | 'current' | 'since' | 'leaderboard' | 'withCurrentFans'>
+
+// Each socket advances independently. Concurrent readers may share an in-flight
+// PostgreSQL query, but the next reconnect always sees freshly committed data.
+export async function hub(server: Server, db: DeliveryStore, url?: string) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: false })
   const clients = new Map<
     WebSocket,
@@ -23,6 +26,26 @@ export async function hub(server: Server, db: Store, url?: string) {
   let relay: (data: string) => void = () => {}
   let stopRedis = () => {}
   let cachedBoard: (seq: number) => ReturnType<Store['leaderboard']> = () => db.leaderboard()
+  let checking: ReturnType<Store['current']> | undefined
+  function currentHead() {
+    checking ??= db.current().finally(() => {
+      checking = undefined
+    })
+    return checking
+  }
+  const pages = new Map<number, Promise<{ seq: number; data: string }[]>>()
+  function replayPage(after: number) {
+    const pending = pages.get(after)
+    if (pending) return pending
+    // Share serialization as well as the read. If high advances meanwhile,
+    // catchUp reads the next page before handing the socket back to live fan-out.
+    const page = db
+      .since(after, high)
+      .then((rows) => rows.map((b) => ({ seq: b.seq, data: JSON.stringify(b) })))
+      .finally(() => pages.delete(after))
+    pages.set(after, page)
+    return page
+  }
   async function catchUp(ws: WebSocket) {
     const state = clients.get(ws)
     if (!state || state.reading || state.seq >= high || ws.readyState !== WebSocket.OPEN) return
@@ -33,11 +56,12 @@ export async function hub(server: Server, db: Store, url?: string) {
           await new Promise((resolve) => setTimeout(resolve, 20))
           continue
         }
-        const batch = await db.since(state.seq, high)
+        const batch = await replayPage(state.seq)
+        if (ws.readyState !== WebSocket.OPEN) return
         if (!batch.length) throw new Error('Missing sequence')
         for (const b of batch) {
           if (b.seq !== state.seq + 1) throw new Error('Non-contiguous history')
-          ws.send(JSON.stringify(b))
+          ws.send(b.data)
           state.seq = b.seq
         }
       }
@@ -78,11 +102,11 @@ export async function hub(server: Server, db: Store, url?: string) {
     const connecting = Promise.all([pub.connect(), sub.connect()])
     const channel = (process.env.REDIS_PREFIX || 'krikbuzz') + ':demo'
     cachedBoard = async (seq) => {
-      const key = channel + ':board:' + seq
+      const key = channel + ':board:m4:' + seq
       const value = await pub.get(key).catch(() => null)
-      if (value) return db.withCurrentNames(JSON.parse(value))
+      if (value) return db.withCurrentFans(JSON.parse(value))
       const entries = await db.leaderboard()
-      const scores = entries.map(({ name, ...score }) => score)
+      const scores = entries.map(({ name, avatar, ...score }) => score)
       await pub.setEx(key, 10, JSON.stringify(scores)).catch(() => {})
       return entries
     }
@@ -120,9 +144,16 @@ export async function hub(server: Server, db: Store, url?: string) {
         return
       }
       if (target.searchParams.get('matchId') !== 'demo') throw new Error()
-      const current = await db.current()
+      const sharedCheck = Boolean(checking)
+      const current = await currentHead()
       high = Math.max(high, current.seq)
       const seq = cursor(target.searchParams.get('since'), high)
+      // The shared read may have begun before a different gateway acknowledged
+      // this client's last ball. Confirm once before rejecting a future cursor.
+      if (seq > high && sharedCheck) {
+        const confirmed = await currentHead()
+        high = Math.max(high, confirmed.seq)
+      }
       if (seq > high) throw new Error()
       wss.handleUpgrade(req, socket, head, (ws) => {
         clients.set(ws, {
@@ -161,7 +192,7 @@ export async function hub(server: Server, db: Store, url?: string) {
     if (!clients.size || repairing) return
     repairing = true
     try {
-      const current = await db.current()
+      const current = await currentHead()
       high = Math.max(high, current.seq)
       const now = Date.now()
       const idle = checkedSeq === high && now - lastCheck >= 4000

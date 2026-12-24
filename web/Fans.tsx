@@ -1,17 +1,17 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  Check,
   Trash2,
   CircleHelp,
-  LockKeyhole,
   MessageCircle,
   MessagesSquare,
   Send,
   Target,
   Trophy,
+  UserRound,
 } from 'lucide-react'
 import {
   buckets,
+  leaderboardLimit,
   nextOver,
   teams,
   type Session,
@@ -22,16 +22,12 @@ import {
   type Entry,
 } from '../shared/cricket.ts'
 import { api, room } from './live.ts'
+import { LockButton } from './LockButton.tsx'
+import { avatarFor, FanAvatar } from './FanAvatar.tsx'
 
 export type FanProps = { session: Session | null; signIn: () => void; online: boolean }
 
-export function Prediction({
-  last,
-  session,
-  signIn,
-  online,
-  showBoard,
-}: FanProps & { last: Ball; showBoard: () => void }) {
+export function Prediction({ last, session, signIn, online }: FanProps & { last: Ball }) {
   const goal = nextOver(last)
   const key = [goal.game, goal.innings, goal.over].join('-')
   const [choice, choose] = useState<Bucket>()
@@ -42,8 +38,6 @@ export function Prediction({
   const match = picks.find(
     (p) => p.game === goal.game && p.innings === goal.innings && p.over === goal.over,
   )
-  const graded = picks.find((p) => p.points !== null)
-  const pending = picks.find((p) => p.points === null && p.game === last.game && p !== match)
   useEffect(() => {
     choose(undefined)
     fail('')
@@ -66,19 +60,21 @@ export function Prediction({
   async function lock() {
     if (!session) {
       signIn()
-      return
+      return false
     }
     if (!choice) {
       fail('Select a run range first.')
-      return
+      return false
     }
     setBusy(true)
     fail('')
     try {
       const p = await api<Pick>(room + '/predictions', { ...goal, bucket: choice }, session)
       setPicks((old) => [p, ...old])
+      return true
     } catch (e) {
       fail((e as Error).message)
+      return false
     } finally {
       setBusy(false)
     }
@@ -124,24 +120,10 @@ export function Prediction({
           </button>
         ))}
       </div>
-      <button
-        className={'primary full' + (match ? ' locked' : '')}
-        onClick={lock}
-        disabled={!!match || busy || !online}
-      >
-        {match ? <Check /> : <LockKeyhole />}
+      <LockButton target={key} locked={!!match} busy={busy} disabled={!online} onLock={lock}>
         {match ? 'Prediction locked' : busy ? 'Saving…' : 'Lock prediction'}
-      </button>
+      </LockButton>
       {error && <p role="alert">{error}</p>}
-      {(pending || graded) && (
-        <button className={'points' + (pending ? ' pending' : ' scored')} onClick={showBoard}>
-          <Trophy size={15} />
-          {pending
-            ? 'Over ' + pending.over + ' in play · ' + pending.bucket + ' runs'
-            : 'Over ' + graded!.over + ' · +' + graded!.points + ' points'}
-          <span>Standings</span>
-        </button>
-      )}
     </section>
   )
 }
@@ -157,7 +139,7 @@ const colors = [
   '#cdf593',
   '#b6c2ff',
   '#f8f1af',
-  '#7be0de',
+  'var(--aqua)',
   '#f2cfbf',
   '#b9e595',
   '#c6e0eb',
@@ -165,6 +147,24 @@ const colors = [
 ]
 export function fanColor(id: number) {
   return colors[Math.abs(Math.imul(id, 7)) % colors.length]
+}
+
+type BadgeProps = { userId: Message['userId']; avatar: Message['avatar']; session: Session | null }
+
+function FanBadge({ userId, avatar, session }: BadgeProps) {
+  if (!userId)
+    return (
+      <span className="avatar anonymousFan" aria-hidden>
+        <UserRound size={18} />
+      </span>
+    )
+  const viewer = session?.user
+  const fan = viewer?.id === userId && viewer.profile ? viewer : { id: userId, avatar }
+  return (
+    <span className="avatar" style={{ background: fanColor(userId) }} aria-hidden>
+      <FanAvatar id={avatarFor(fan)} />
+    </span>
+  )
 }
 
 export function Chat({
@@ -175,7 +175,9 @@ export function Chat({
   online,
   text,
   update,
+  embedded,
 }: FanProps & {
+  embedded: boolean
   messages: Message[]
   entries: Entry[]
   text: string
@@ -199,17 +201,28 @@ export function Chat({
   }
   const [error, fail] = useState('')
   const [sending, setSending] = useState(false)
+  const canSend = online && !sending && text.trim().length > 0
   const log = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   useEffect(() => {
     if (log.current && stick.current) log.current.scrollTop = log.current.scrollHeight
   }, [messages])
+  useEffect(() => {
+    const list = log.current
+    if (!list || embedded) return
+    // Keep the newest message in view as the keyboard opens, unless reading older messages.
+    const observer = new ResizeObserver(() => {
+      if (stick.current) list.scrollTop = list.scrollHeight
+    })
+    observer.observe(list)
+    return () => observer.disconnect()
+  }, [embedded])
   async function submit() {
+    if (!canSend) return
     if (!session) {
       signIn()
       return
     }
-    if (!text.trim() || sending) return
     fail('')
     setSending(true)
     try {
@@ -223,7 +236,12 @@ export function Chat({
     }
   }
   return (
-    <section className="panel chat" id="chat" tabIndex={-1} aria-label="Fan chat">
+    <section
+      className="panel chat"
+      id={embedded ? undefined : 'chat'}
+      tabIndex={-1}
+      aria-label="Fan chat"
+    >
       <div className="sectionTitle">
         <h2>
           <MessageCircle />
@@ -256,9 +274,7 @@ export function Chat({
         )}
         {messages.map((m) => (
           <div className="message" key={m.id}>
-            <div className="avatar" style={{ background: fanColor(m.userId ?? 0) }} aria-hidden>
-              {Array.from(m.name)[0]?.toUpperCase()}
-            </div>
+            <FanBadge userId={m.userId} avatar={m.avatar} session={session} />
             <div className="chatCopy">
               <b title={m.name}>{m.name}</b>
               <time>
@@ -310,7 +326,7 @@ export function Chat({
           onChange={(e) => update(e.target.value)}
           placeholder="Write a message…"
         />
-        <button className="icon" aria-label="Send message" disabled={sending || !online}>
+        <button className="icon" aria-label="Send message" disabled={!canSend}>
           <Send />
         </button>
       </form>
@@ -318,7 +334,42 @@ export function Chat({
   )
 }
 
+type Standing = Entry & { rank: number }
+
 export function Board({ entries, session }: { entries: Entry[]; session: Session | null }) {
+  const viewer = session?.user.id
+  const needsLookup = entries.length === leaderboardLimit && !entries.some((e) => e.id === viewer)
+  const [personal, setPersonal] = useState<Standing | null>(null)
+  const [lookupFailed, setLookupFailed] = useState(false)
+  const [attempt, retry] = useState(0)
+  useEffect(() => {
+    if (!session || !needsLookup) return
+    let active = true
+    setLookupFailed(false)
+    void api<{ entry: Standing | null }>(room + '/leaderboard/me', undefined, session)
+      .then(({ entry }) => {
+        if (active) setPersonal(entry)
+      })
+      .catch(() => {
+        if (active) setLookupFailed(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [entries, session, needsLookup, attempt])
+
+  const standings = useMemo(() => {
+    // Assign official ranks first. Move only a copy of the viewer's row for display.
+    const list: Standing[] = entries.map((entry, i) => ({ ...entry, rank: i + 1 }))
+    const index = list.findIndex((entry) => entry.id === viewer)
+    if (index > 3) {
+      const [mine] = list.splice(index, 1)
+      list.splice(3, 0, mine)
+    } else if (needsLookup && personal && personal.id === viewer && personal.rank > entries.length) {
+      list.splice(3, 0, personal)
+    }
+    return list
+  }, [entries, viewer, needsLookup, personal])
   const rows = useRef<HTMLTableSectionElement>(null)
   const positions = useRef(new Map<string, number>())
   useLayoutEffect(() => {
@@ -338,10 +389,18 @@ export function Board({ entries, session }: { entries: Entry[]; session: Session
       }
     }
     positions.current = next
-  }, [entries])
+  }, [standings])
   return (
     <>
-      <p>All replays · Exact range +10, adjacent +3, special pick +5.</p>
+      <p className="scoreSystem">
+        Score system : Exact<span> range</span> <strong>+10</strong>, adjacent <strong>+3</strong>, miss
+        0
+      </p>
+      {session && needsLookup && lookupFailed && (
+        <p role="alert">
+          Couldn’t refresh your rank. <button onClick={() => retry((n) => n + 1)}>Retry</button>
+        </p>
+      )}
       {!entries.length ? (
         <div className="noMessages">
           <Trophy />
@@ -360,27 +419,17 @@ export function Board({ entries, session }: { entries: Entry[]; session: Session
             </tr>
           </thead>
           <tbody ref={rows}>
-            {entries.map((entry, i) => (
+            {standings.map((entry) => (
               <tr
                 key={entry.id}
                 data-fan={entry.id}
+                data-rank={entry.rank}
                 className={entry.id === session?.user.id ? 'you' : ''}
               >
-                <td>{i + 1}</td>
+                <td>{entry.rank}</td>
                 <td>
                   <div className="fanName">
-                    <span
-                      className="initials"
-                      style={{ background: fanColor(entry.id), color: 'var(--ink)' }}
-                      aria-hidden
-                    >
-                      {entry.name
-                        .split(/\s+/)
-                        .slice(0, 2)
-                        .map((part) => Array.from(part)[0])
-                        .join('')
-                        .toUpperCase()}
-                    </span>
+                    <FanBadge userId={entry.id} avatar={entry.avatar} session={session} />
                     <span className="rankName" title={entry.name}>
                       {entry.name}
                     </span>
@@ -390,9 +439,7 @@ export function Board({ entries, session }: { entries: Entry[]; session: Session
                 <td>{entry.played}</td>
                 <td>{entry.exact}</td>
                 <td>
-                  <b title={entry.bonus ? entry.bonus + ' special points included' : undefined}>
-                    {entry.points}
-                  </b>
+                  <b>{entry.points}</b>
                 </td>
               </tr>
             ))}

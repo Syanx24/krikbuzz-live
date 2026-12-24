@@ -1,16 +1,59 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300" fill="none">
   <style>
-    #pak:target ~ [fill="#2755d7"],#pak:target ~ [fill="#2045aa"],#pak:target ~ [fill="#2244ae"]{fill:#04764c}
-    #pak:target ~ [fill="#396df1"],#pak:target ~ [fill="#4879f4"],#pak:target ~ [fill="#4b86ff"]{fill:#12a956}
-    #pak:target ~ [fill="#163797"],#pak:target ~ [fill="#173380"],#pak:target ~ [fill="#244e83"]{fill:#005239}
-    #pak:target ~ [fill="#132e48"],#pak:target ~ [fill="#142d50"]{fill:#023e32}
-    #pak:target ~ [fill="#ff9959"],#pak:target ~ [fill="#ff9c55"],#pak:target ~ [fill="#ff9d57"]{fill:#cced58}
+    :is(#pak,#pak-still):target ~ #player [fill="#2755d7"],:is(#pak,#pak-still):target ~ #player [fill="#2045aa"],:is(#pak,#pak-still):target ~ #player [fill="#2244ae"]{fill:#04764c}
+    :is(#pak,#pak-still):target ~ #player [fill="#396df1"],:is(#pak,#pak-still):target ~ #player [fill="#4879f4"],:is(#pak,#pak-still):target ~ #player [fill="#4b86ff"]{fill:#12a956}
+    :is(#pak,#pak-still):target ~ #player [fill="#163797"],:is(#pak,#pak-still):target ~ #player [fill="#173380"],:is(#pak,#pak-still):target ~ #player [fill="#244e83"]{fill:#005239}
+    :is(#pak,#pak-still):target ~ #player [fill="#132e48"],:is(#pak,#pak-still):target ~ #player [fill="#142d50"]{fill:#023e32}
+    :is(#pak,#pak-still):target ~ #player [fill="#ff9959"],:is(#pak,#pak-still):target ~ #player [fill="#ff9c55"],:is(#pak,#pak-still):target ~ #player [fill="#ff9d57"]{fill:#cced58}
+    /* One relaxed follow-through. The lower body and wicket stay planted. */
+    @media (prefers-reduced-motion: no-preference) {
+      .torso { transform-origin: 416px 233px; animation: lean 4s ease-in-out infinite }
+      .bat { transform-origin: 243px 152px; animation: swing 4s ease-in-out infinite }
+      .flight { animation: flight 4s ease-in-out infinite }
+      .seam { transform-origin: 104px 225px; animation: spin 4s linear infinite }
+      .trail { transform-origin: 140px 212px; animation: streak 4s ease-in-out infinite }
+      .stitch { animation: drift 4s linear infinite }
+      .glint { transform-box: fill-box; transform-origin: center; animation: glint 2s ease-in-out infinite }
+      .late { animation-delay: -1s }
+      @keyframes lean {
+        0%,100% { transform: rotate(0deg) }
+        27% { transform: rotate(1.4deg) }
+        48% { transform: rotate(-2.6deg) }
+        65% { transform: rotate(-1deg) }
+      }
+      @keyframes swing {
+        0%,100% { transform: rotate(-1deg) }
+        28% { transform: rotate(3deg) }
+        48% { transform: rotate(-14deg) }
+        66% { transform: rotate(-6deg) }
+      }
+      @keyframes flight {
+        0%,100% { transform: translate(0,0) }
+        36% { transform: translate(14px,-7px) }
+        64% { transform: translate(-19px,10px) }
+      }
+      @keyframes spin { to { transform: rotate(-360deg) } }
+      @keyframes drift { to { stroke-dashoffset: 44 } }
+      @keyframes streak {
+        0%,100% { opacity: .9 }
+        36% { opacity: .55; transform: scale(.65) }
+        63% { opacity: 1; transform: scale(1.12) }
+      }
+      @keyframes glint {
+        50% { opacity: .5; transform:scale(.67) rotate(14deg) }
+      }
+    }
+    /* A picture source also requests a still frame for browsers that do not
+       propagate the user's motion preference into embedded SVG images. */
+    .still:target ~ *, .still:target ~ * * { animation: none !important }
   </style>
   <g id="pak"/>
+  <g id="pak-still" class="still"/>
+  <g id="still" class="still"/>
   <!-- The oval and sight lines -->
-  <path d="M2 300Q319 239 490 0H640V300" fill="#65d6ca"/>
+  <path d="M2 300Q319 239 490 0H640V300" fill="#6cdce0"/>
   <path d="M111 300Q398 218 548 0M310 300Q508 216 626 0" stroke="#c5f8de" stroke-width="2"/>
-  <path d="M234 300Q487 202 591 0" stroke="#b1f4db" stroke-width="3" stroke-dasharray="12 10"/>
+  <path class="stitch" d="M234 300Q487 202 591 0" stroke="#b1f4db" stroke-width="3" stroke-dasharray="12 10"/>
   <circle cx="409" cy="168" r="143" fill="#ffd372"/>
   <path d="M263 194Q435 187 540 91M299 261Q509 237 566 157" stroke="#ffe8af" stroke-width="3" stroke-dasharray="9 9"/>
   <path d="M304 301Q421 228 640 196V301" fill="#239887"/>
@@ -21,17 +64,20 @@
     <path d="M0 1H57" stroke="#112f41" stroke-width="6" stroke-linecap="round"/>
     <path d="M7 1H21M36 1H50" stroke="#fff8e8" stroke-width="9" stroke-linecap="round"/>
   </g>
+  <g id="player">
   <!-- Near leg, waistband and dark blue playing shirt -->
   <path d="M358 229Q282 225 220 260Q201 273 199 306H555Q508 287 471 211Z" fill="#142d50"/>
   <path d="M366 231Q233 216 201 304H247Q256 268 367 266L402 310H493L469 239Z" fill="#2244ae"/>
   <path d="M363 238Q264 228 228 266Q213 280 208 308H221Q240 232 351 257Z" fill="#4879f4"/>
   <path d="M369 235L452 220L489 257L410 281Z" fill="#102942"/>
+  <g class="torso">
   <path d="M353 93Q410 97 454 155L501 222Q449 259 373 263L338 203L292 159L304 120Z" fill="#2755d7"/>
   <path d="M382 100Q437 115 473 173L508 221L486 233L417 143L365 101Z" fill="#4b86ff"/>
   <path d="M349 209Q398 219 449 200Q427 221 408 224L431 236L374 254Z" fill="#173380"/>
   <path d="M370 249Q436 240 499 205L507 218Q450 252 377 261Z" fill="#132c4b"/>
   <path d="M317 108L307 146L358 202L338 133Z" fill="#132c4b"/>
   <!-- Bat, grip and splice -->
+  <g class="bat">
   <g transform="translate(255 161) rotate(-48)">
     <rect x="-6" y="-94" width="12" height="117" rx="5" fill="#142d44"/>
     <path d="M-6-63H6M-6-56H6M-6-49H6M-6-42H6M-6-35H6M-6-28H6" stroke="#39b797" stroke-width="3"/>
@@ -40,6 +86,7 @@
     <path d="M-4-78L-12-120L6-109L-1-78" fill="#db944b"/>
     <path d="M-19-177L13-165V-153L-19-165ZM-19-158L13-146V-140L-19-152Z" fill="#152e44"/>
     <path d="M-19-139L13-127V-134L-19-146Z" fill="#f26355"/>
+  </g>
   </g>
   <!-- Rear sleeve and forearm -->
   <path d="M329 111Q294 98 275 133L261 164L310 186L338 154" fill="#2045aa"/>
@@ -72,13 +119,22 @@
   <path d="M254 141Q266 134 277 156L260 190L231 178L208 155Q204 146 220 146L242 158Z" fill="#fff9df"/>
   <path d="M213 151L235 170L261 182L257 192L228 180L207 158Z" fill="#183455"/>
   <path d="M226 152L218 160M233 159L225 167M241 164L234 174M249 167L244 179" stroke="#396c92" stroke-width="4"/>
+  </g>
+  </g>
   <!-- Ball, stitched seam and flight path -->
+  <g class="flight">
+  <g class="trail">
   <path d="M222 181L140 212M224 195L177 212M197 221L151 232" stroke="#fff8e8" stroke-width="7" stroke-linecap="round"/>
   <path d="M198 180L154 193M182 236L151 243" stroke="#155769" stroke-width="4" stroke-linecap="round"/>
+  </g>
   <circle cx="104" cy="225" r="54" fill="#fa554d"/>
   <path d="M57 249Q129 279 149 196A54 54 0 0 1 57 249" fill="#c83243"/>
+  <g class="seam">
   <path d="M64 189Q119 202 143 262" stroke="#fff8e8" stroke-width="5"/>
   <path d="M59 196Q112 210 136 268M71 182Q128 197 149 254" stroke="#fff8e8" stroke-width="3.5" stroke-dasharray="5 5"/>
-  <path d="M55 104L60 120L76 125L60 130L55 146L50 130L34 125L50 120ZM535 38L540 54L556 59L540 64L535 80L530 64L514 59L530 54Z" fill="#fff8e8"/>
+  </g>
+  </g>
+  <path class="glint" d="M55 104L60 120L76 125L60 130L55 146L50 130L34 125L50 120Z" fill="#fff8e8"/>
+  <path class="glint late" d="M535 38L540 54L556 59L540 64L535 80L530 64L514 59L530 54Z" fill="#fff8e8"/>
   <path d="M463 58L487 26M477 73L511 61M460 37L465 17" stroke="#193548" stroke-width="5" stroke-linecap="round"/>
 </svg>

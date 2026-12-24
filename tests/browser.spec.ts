@@ -39,7 +39,7 @@ test('a fan signs in, predicts, chats and asks, then reloads offline', async ({ 
     // Simulate a returning PWA with the previous shell and an unrelated cache.
     await page.goto(origin + '/api/health')
     await page.evaluate(async () => {
-      for (const key of ['krikbuzz-shell-v2', 'krikbuzz-shell-v3']) {
+      for (const key of ['krikbuzz-shell-v2', 'krikbuzz-shell-v3', 'krikbuzz-shell-v4']) {
         const old = await caches.open(key)
         await old.put('/', new Response('stale shell'))
       }
@@ -54,9 +54,10 @@ test('a fan signs in, predicts, chats and asks, then reloads offline', async ({ 
       'true',
     )
     await expect(page.getByRole('button', { name: 'Lock prediction' })).not.toBeVisible()
-    await expect(page.getByRole('log')).not.toBeVisible()
+    await expect(page.locator('.pulseRail').getByRole('log')).toContainText('Just inside the top ten')
     for (const width of [1440, 850, 390, 320, 412]) {
       await page.setViewportSize({ width, height: 844 })
+      await expect(page.getByRole('log')).toHaveCount(width > 740 ? 1 : 0)
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
     }
     await page.getByRole('button', { name: 'Sign in' }).click()
@@ -110,11 +111,11 @@ test('a fan signs in, predicts, chats and asks, then reloads offline', async ({ 
     await next.getByRole('button', { name: 'Delete', exact: true }).click()
     await expect(room).toContainText('This user deleted this message.')
     await expect(room).not.toContainText('Keep it up!')
-    await nav.getByRole('button', { name: 'Ask the match' }).click()
+    await nav.getByRole('button', { name: 'Krikbuzz Ai' }).click()
     await page.getByText('Who is the top scorer?').click()
     await expect(page.getByRole('dialog').getByRole('status')).toContainText(/runs/i)
     await page.getByRole('button', { name: 'Close', exact: true }).click()
-    await expect(page.getByRole('button', { name: 'Ask the match' })).toBeFocused()
+    await expect(nav.getByRole('button', { name: 'Krikbuzz Ai' })).toBeFocused()
     await nav.getByRole('link', { name: 'Match centre' }).click()
     await sections.getByRole('button', { name: 'Scorecard' }).click()
     await expect(page.getByRole('columnheader', { name: 'Batting' })).toBeVisible()
@@ -126,14 +127,15 @@ test('a fan signs in, predicts, chats and asks, then reloads offline', async ({ 
         page.evaluate(async () => {
           const names = await caches.keys()
           const worker = navigator.serviceWorker.controller
-          if (!names.includes('krikbuzz-shell-v4')) return false
-          const paths = (await (await caches.open('krikbuzz-shell-v4')).keys()).map(
+          if (!names.includes('krikbuzz-shell-v5')) return false
+          const paths = (await (await caches.open('krikbuzz-shell-v5')).keys()).map(
             (r) => new URL(r.url).pathname,
           )
           return (
             Boolean(worker) &&
             !names.includes('krikbuzz-shell-v2') &&
             !names.includes('krikbuzz-shell-v3') &&
+            !names.includes('krikbuzz-shell-v4') &&
             names.includes('independent-cache') &&
             ['/', '/drive.svg', '/ball.svg', '/manifest.webmanifest'].every((p) => paths.includes(p)) &&
             ['.woff2', '.js', '.css'].every((ext) => paths.some((p) => p.endsWith(ext))) &&

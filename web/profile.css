@@ -17,6 +17,65 @@
 .profileIdentity button {
   flex: none;
 }
+.avatarPicker {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.avatarPicker legend {
+  padding: 0;
+  margin-bottom: 10px;
+}
+.avatarPicker > div {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  justify-items: center;
+  gap: 10px 6px;
+}
+.avatarPicker label {
+  position: relative;
+  width: min(100%, 60px);
+  aspect-ratio: 1;
+  cursor: pointer;
+}
+.avatarPicker input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.avatarPicker .fanAvatar {
+  width: 100%;
+  border-radius: 50%;
+  border: 3px solid var(--cream);
+}
+.avatarPicker input:checked + .fanAvatar {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.avatarPicker input:focus-visible + .fanAvatar {
+  outline: 3px solid #004aa0;
+  outline-offset: 3px;
+}
+.avatarCheck {
+  display: none;
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 19px;
+  height: 19px;
+  padding: 3px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: white;
+  stroke-width: 3;
+  pointer-events: none;
+}
+.avatarPicker input:checked ~ .avatarCheck {
+  display: block;
+}
 .personalize {
   text-align: left;
   line-height: 1.3;
@@ -50,7 +109,7 @@
   font-size: 14px;
   min-width: 0;
 }
-.cricketFields label:last-child {
+.cricketFields > div > label:last-child {
   grid-column: 1/-1;
 }
 .cricketFields input,

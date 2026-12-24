@@ -25,7 +25,13 @@ test('private profiles, stable chat colours, live ranks and owner-only deletion 
     async function join(fan: Page, name: string, skip: boolean) {
       await fan.goto(origin)
       await expect(fan.locator('.live')).toHaveText('Live')
-      await expect(fan.locator('.chat')).toHaveCount(0)
+      if (fan === page) {
+        await expect(fan.locator('.chat')).toHaveCount(0)
+        await expect(fan.getByRole('radio', { name: 'Commentary' })).toBeChecked()
+      } else {
+        await expect(fan.locator('.pulseRail .chat')).toBeVisible()
+        await expect(fan.getByRole('log')).toHaveCount(1)
+      }
       await fan.getByRole('button', { name: 'Sign in', exact: true }).click()
       const form = fan.getByRole('dialog')
       await form.getByText('New here? Create account').click()
@@ -36,8 +42,16 @@ test('private profiles, stable chat colours, live ranks and owner-only deletion 
       await form.getByLabel('Country').fill('Ireland')
       if (skip) await form.getByRole('button', { name: 'Skip these questions' }).click()
       else {
-        await form.getByLabel('National team').fill('India')
-        await form.getByLabel('Favourite league').fill('IPL')
+        const team = form.getByLabel('National team')
+        await team.fill('Ind')
+        await team.press('ArrowDown')
+        await team.press('Enter')
+        await expect(team).toHaveValue('India')
+        await expect(team).toHaveAttribute('aria-expanded', 'false')
+        const league = form.getByLabel('Favourite league')
+        await league.fill('IP')
+        await form.getByRole('option', { name: 'IPL', exact: true }).click()
+        await expect(league).toHaveValue('IPL')
         await form.getByLabel('Which team do you follow').fill('Private selection')
         await form.getByLabel('Age range').selectOption('25–34')
       }
@@ -50,6 +64,7 @@ test('private profiles, stable chat colours, live ranks and owner-only deletion 
       if (skip) expect(user.profile).toEqual({})
       else expect(user.profile.team).toBe('India')
       await expect(fan.locator('.signin')).toHaveText(name)
+      await expect(fan.locator('.signin .fanAvatar')).toBeVisible()
       await fan.getByRole('link', { name: 'Chat', exact: true }).click()
       await expect(fan.getByLabel('Chat message')).toBeEditable()
       return token
@@ -94,6 +109,42 @@ test('private profiles, stable chat colours, live ranks and owner-only deletion 
     }
     const settings = page.getByRole('dialog')
     await page.locator('.signin').click()
+    const avatars = settings.getByRole('radio')
+    await expect(avatars).toHaveCount(8)
+    const selectedAvatar = page.locator('.signin .fanAvatar')
+    const nextAvatar = 'glasses'
+    const authorIcon = (viewer: Page) => messages(viewer).last().locator('.fanAvatar')
+    const peerIcon = await peer.locator('.signin .fanAvatar').getAttribute('data-avatar')
+    const openRankings = (viewer: Page) =>
+      viewer.getByRole('navigation').getByRole('button', { name: 'Leaderboard' }).click()
+    await openRankings(peer)
+    const rankedIcon = peer.locator('.rankings tbody tr').first().locator('.fanAvatar')
+    const original = await selectedAvatar.getAttribute('data-avatar')
+    expect(original).toBeTruthy()
+    expect([original, peerIcon]).not.toContain(nextAvatar)
+    await expect(rankedIcon).toHaveAttribute('data-avatar', original!)
+    await expect(authorIcon(page)).toHaveAttribute('data-avatar', original!)
+    // An avatar-only edit must reach spectators even with a board already open.
+    await settings.locator('input[name="avatar"][value="' + nextAvatar + '"]').check()
+    await settings.getByRole('button', { name: 'Save profile' }).click()
+    await expect(selectedAvatar).toHaveAttribute('data-avatar', nextAvatar)
+    await expect(rankedIcon).toHaveAttribute('data-avatar', nextAvatar)
+    await peer.keyboard.press('Escape')
+    for (const viewer of [page, peer]) {
+      await expect(authorIcon(viewer)).toHaveAttribute('data-avatar', nextAvatar)
+      await expect(messages(viewer).first().locator('.fanAvatar')).toHaveAttribute(
+        'data-avatar',
+        nextAvatar,
+      )
+      await expect(messages(viewer).nth(1).locator('.fanAvatar')).toHaveAttribute(
+        'data-avatar',
+        peerIcon!,
+      )
+    }
+    await openRankings(page)
+    await expect(page.locator('.rankings tr.you .fanAvatar')).toHaveAttribute('data-avatar', nextAvatar)
+    await page.keyboard.press('Escape')
+    await page.locator('.signin').click()
     await expect(settings.getByLabel('Country')).toHaveValue('Ireland')
     await expect(settings.getByLabel('Age range')).toHaveValue('25–34')
     await settings.getByLabel('Username').fill('Skipper')
@@ -108,6 +159,8 @@ test('private profiles, stable chat colours, live ranks and owner-only deletion 
     )
     await Promise.all([page.waitForResponse('**/api/auth/me'), page.reload()])
     await expect(page.locator('.signin')).toHaveText('Skipper')
+    await expect(selectedAvatar).toHaveAttribute('data-avatar', nextAvatar)
+    await expect(authorIcon(page)).toHaveAttribute('data-avatar', nextAvatar)
     await expect(messages(page)).toHaveCount(3)
     expect(await colour(page, 2)).toBe(identity)
     await expect(messages(page).first()).toContainText(deletedMessage)
@@ -115,6 +168,8 @@ test('private profiles, stable chat colours, live ranks and owner-only deletion 
     await expect(settings.getByRole('button', { name: 'Save profile' })).toHaveCount(0)
     await settings.getByRole('button', { name: 'Retry' }).click()
     await expect(settings.getByLabel('National team')).toHaveValue('Pakistan')
+    await expect(selectedAvatar).toHaveAttribute('data-avatar', nextAvatar)
+    await expect(settings.locator('input[name="avatar"]:checked')).toHaveValue(nextAvatar)
     await settings.getByRole('button', { name: 'Delete account' }).click()
     await settings.getByLabel('Confirm your password').fill(password)
     const [deleted] = await Promise.all([
@@ -125,6 +180,7 @@ test('private profiles, stable chat colours, live ranks and owner-only deletion 
     ])
     expect(deleted.status()).toBe(204)
     await expect(peer.getByRole('log').getByText(deletedAccount, { exact: true })).toHaveCount(2)
+    await expect(messages(peer).filter({ hasText: deletedAccount }).locator('.fanAvatar')).toHaveCount(0)
     await expect(page.locator('.signin')).toHaveText('Sign in')
     await page.reload()
     await expect(page.locator('.signin')).toHaveText('Sign in')

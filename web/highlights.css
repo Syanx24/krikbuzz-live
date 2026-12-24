@@ -1,0 +1,292 @@
+.finishedInnings {
+  container-type: inline-size;
+  margin: 16px 0 24px;
+}
+.summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 14px;
+}
+.summaryGrid section {
+  margin: 0;
+  border-radius: 18px;
+  padding: 18px 20px;
+  background: #e0f2db;
+  color: var(--ink);
+}
+.summaryGrid section.indiaRecap {
+  background: #e0ecff;
+}
+.recapTitle,
+.recapTitle h4,
+.recapSource,
+.momentsTitle,
+.momentsTitle button,
+.awardLead,
+.awardLead h4,
+.awardLead span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.recapTitle,
+.momentsTitle {
+  justify-content: space-between;
+}
+.recapTitle {
+  border-bottom: 1px solid #121b2026;
+  padding-bottom: 12px;
+}
+.recapTitle .flag,
+.awardLead .flag {
+  width: 26px;
+  border-radius: 4px;
+}
+.recapTitle h4 {
+  font-size: 20px;
+  line-height: 1.2;
+  margin: 4px 0 0;
+  letter-spacing: -0.02em;
+}
+.recapTitle small,
+.recapSource {
+  font-size: 13px;
+  font-weight: 550;
+  color: #375249;
+}
+.indiaRecap .recapTitle small,
+.indiaRecap .recapSource {
+  color: #3b5276;
+}
+.recapTitle > div:last-child {
+  text-align: right;
+}
+.recapTitle b {
+  display: block;
+  font-size: 30px;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+}
+.summaryGrid ul {
+  padding: 0 0 0 17px;
+  margin: 14px 0 0;
+  line-height: 1.45;
+  list-style: disc;
+}
+.summaryGrid li + li {
+  margin-top: 7px;
+}
+.summaryGrid li::marker {
+  color: #0c7251;
+}
+.indiaRecap li::marker {
+  color: #2452ab;
+}
+.recapSource {
+  margin-top: 12px;
+}
+.momentsTitle button {
+  color: var(--accent);
+  gap: 5px;
+  flex-shrink: 0;
+  font-size: 14px;
+}
+.matchAward {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--butter);
+  padding: 0 24px;
+  border-radius: 18px;
+  margin-top: 14px;
+  overflow: hidden;
+  color: var(--ink);
+}
+.awardLead {
+  gap: 18px;
+}
+.awardLead img {
+  align-self: end;
+  display: block;
+  width: 110px;
+  height: auto;
+  margin-top: 10px;
+}
+.awardLead h4 {
+  font-size: 15px;
+  font-weight: 650;
+  gap: 6px;
+  margin: 0;
+  line-height: 1.3;
+}
+.awardLead strong {
+  display: block;
+  font-size: clamp(25px, 3.6cqi, 34px);
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+  margin: 5px 0 6px;
+}
+.awardLead span {
+  font-size: 14px;
+  font-weight: 550;
+}
+.awardLead .flag {
+  width: 20px;
+  border-radius: 3px;
+}
+.matchAward dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1fr 1.4fr;
+  margin: 0;
+  width: min(56%, 590px);
+}
+.matchAward dl > div {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.matchAward dl > div + div {
+  border-left: 1px solid #212c3540;
+}
+.matchAward dt {
+  font-size: 14px;
+  font-weight: 500;
+}
+.matchAward dd {
+  margin: 0;
+  font-size: clamp(20px, 3cqi, 30px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+dialog:has(.finishedInnings) {
+  width: min(92vw, 840px);
+}
+@container (max-width:710px) {
+  .matchAward {
+    display: block;
+    padding: 0;
+  }
+  .awardLead {
+    padding: 0 14px;
+    justify-content: center;
+    gap: 16px;
+  }
+  .awardLead img {
+    width: 92px;
+  }
+  .matchAward dl {
+    width: 100%;
+    padding: 14px 4px;
+    background: #ffdf95;
+  }
+  .matchAward dt {
+    font-size: 13px;
+  }
+  .matchAward dd {
+    font-size: 21px;
+  }
+  .summaryGrid section {
+    font-size: 14px;
+    padding: 14px;
+  }
+  .recapTitle h4 {
+    font-size: 18px;
+  }
+  .recapTitle b {
+    font-size: 26px;
+  }
+}
+@container (max-width:440px) {
+  .recapTitle {
+    padding-bottom: 8px;
+  }
+  .recapTitle small {
+    display: block;
+    line-height: 1.25;
+  }
+  .summaryGrid ul {
+    margin-top: 8px;
+    line-height: 1.35;
+  }
+  .summaryGrid li + li {
+    margin-top: 4px;
+  }
+  .matchAward dl {
+    padding: 10px 3px;
+  }
+}
+@container (max-width:340px) {
+  .awardLead {
+    gap: 10px;
+    padding-inline: 8px;
+  }
+  .awardLead img {
+    width: 78px;
+  }
+  .awardLead h4 {
+    font-size: 13px;
+    gap: 4px;
+  }
+  .awardLead strong {
+    font-size: 22px;
+  }
+  .awardLead span {
+    font-size: 12px;
+  }
+  .matchAward dd {
+    font-size: 18px;
+  }
+  .matchAward dt {
+    font-size: 11px;
+  }
+  .recapTitle h4 {
+    font-size: 17px;
+  }
+  .recapTitle b {
+    font-size: 24px;
+  }
+  .summaryGrid section {
+    padding: 12px;
+  }
+}
+@container (max-width:295px) {
+  .summaryGrid section {
+    padding: 9px 12px;
+  }
+  .summaryGrid ul {
+    font-size: 13px;
+    line-height: 1.3;
+    margin-top: 6px;
+  }
+  .recapTitle {
+    padding-bottom: 6px;
+  }
+  .awardLead img {
+    width: 70px;
+    margin-top: 6px;
+  }
+}
+@media (max-width: 580px) {
+  .momentsTitle h3 {
+    font-size: 17px;
+  }
+  .momentsTitle button {
+    font-size: 13px;
+  }
+  .finishedInnings {
+    margin: 12px 0 18px;
+  }
+  .summaryGrid {
+    gap: 10px;
+  }
+  .matchAward {
+    margin-top: 10px;
+  }
+  dialog:has(.finishedInnings) {
+    width: 100%;
+  }
+}

@@ -6,9 +6,10 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import { and, asc, desc, eq, gt, lte, isNull, sql, count, inArray } from 'drizzle-orm'
 import { delivery } from './simulator.ts'
 import { settleSpecials } from './markets.ts'
-import { deletedAccount, deletedMessage } from '../shared/profile.ts'
+import { deletedAccount, deletedMessage, type AvatarId } from '../shared/profile.ts'
 import {
   fixture,
+  leaderboardLimit,
   nextOver,
   buckets,
   points,
@@ -19,7 +20,10 @@ import {
   type Message,
   type Outcome,
 } from '../shared/cricket.ts'
-import { balls, archives, predictions, users, quota, summaries, chat, specials } from './schema.ts'
+import { balls, archives, predictions, users, quota, summaries, chat } from './schema.ts'
+
+// Read the public icon from the current account, never the entire private profile.
+const avatar = sql<AvatarId | null>`${users.profile}->>'avatar'`.as('avatar')
 
 async function unpack(encoded: string): Promise<Ball[]> {
   const data = await promisify(gunzip)(Buffer.from(encoded, 'base64'))
@@ -207,34 +211,58 @@ export class Store {
       .orderBy(desc(p.game), desc(p.innings), desc(p.over))
       .limit(5)
   }
-  async leaderboard(): Promise<Entry[]> {
-    const scores = this.db
-      .select({ user: predictions.user, points: predictions.points })
+  private standings() {
+    // Only completed over predictions count. This excludes practice outcomes
+    // from points, pick counts and tie-breaks, including legacy bonus rows.
+    const total = sql<number>`sum(${predictions.points})::int`
+    const exact = sql<number>`count(*) filter (where ${predictions.points} = 10)::int`
+    const totals = this.db
+      .select({
+        id: users.id,
+        name: users.name,
+        avatar,
+        points: total.as('points'),
+        played: count().as('played'),
+        exact: exact.as('exact'),
+      })
       .from(predictions)
+      .innerJoin(users, eq(users.id, predictions.user))
       .where(sql`${predictions.points} is not null`)
-      .unionAll(
-        this.db
-          .select({ user: specials.user, points: specials.points })
-          .from(specials)
-          .where(sql`${specials.points} is not null`),
-      )
-      .as('scores')
-    const total = sql<number>`sum(${scores.points})::int`
-    const exact = sql<number>`count(*) filter (where ${scores.points} in (10,5))::int`
-    const bonus = sql<number>`coalesce(sum(${scores.points}) filter (where ${scores.points}=5),0)::int`
-    return this.db
-      .select({ id: users.id, name: users.name, points: total, played: count(), exact, bonus })
-      .from(scores)
-      .innerJoin(users, eq(users.id, scores.user))
       .groupBy(users.id)
-      .orderBy(desc(total), desc(exact), asc(users.id))
-      .limit(100)
+      .as('totals')
+    return { totals, order: [desc(totals.points), desc(totals.exact), asc(totals.id)] }
   }
-  // Cached points must never restore a prior username or a removed profile.
-  async withCurrentNames(entries: Omit<Entry, 'name'>[]): Promise<Entry[]> {
+  async leaderboard(): Promise<Entry[]> {
+    const { totals, order } = this.standings()
+    return this.db
+      .select()
+      .from(totals)
+      .orderBy(...order)
+      .limit(leaderboardLimit)
+  }
+  async personalStanding(userId: number) {
+    const { totals, order } = this.standings()
+    // Rank the full field before restricting the result to the authenticated fan.
+    const ranked = this.db
+      .select({
+        id: totals.id,
+        name: totals.name,
+        avatar: totals.avatar,
+        points: totals.points,
+        played: totals.played,
+        exact: totals.exact,
+        rank: sql<number>`row_number() over (order by ${sql.join(order, sql`, `)})::int`.as('rank'),
+      })
+      .from(totals)
+      .as('ranked')
+    const [entry] = await this.db.select().from(ranked).where(eq(ranked.id, userId))
+    return entry ?? null
+  }
+  // Cache only scores. Rejoin current identities so changes appear even on a cache hit.
+  async withCurrentFans(entries: Omit<Entry, 'name' | 'avatar'>[]): Promise<Entry[]> {
     if (!entries.length) return []
     const rows = await this.db
-      .select({ id: users.id, name: users.name })
+      .select({ id: users.id, name: users.name, avatar })
       .from(users)
       .where(
         inArray(
@@ -242,10 +270,10 @@ export class Store {
           entries.map((e) => e.id),
         ),
       )
-    const names = new Map(rows.map((r) => [r.id, r.name]))
+    const fans = new Map(rows.map((r) => [r.id, r]))
     return entries.flatMap((entry) => {
-      const name = names.get(entry.id)
-      return name ? [{ ...entry, name }] : []
+      const fan = fans.get(entry.id)
+      return fan ? [{ ...entry, ...fan }] : []
     })
   }
   async reserve(user: number) {
@@ -262,7 +290,7 @@ export class Store {
     // Moderation can take long enough for the author to delete or rename their account.
     return this.db.transaction(async (tx) => {
       const [author] = await tx
-        .select({ name: users.name })
+        .select({ name: users.name, avatar })
         .from(users)
         .where(eq(users.id, user))
         .for('share')
@@ -276,6 +304,7 @@ export class Store {
         id: message.id,
         userId: user,
         name: author.name,
+        avatar: author.avatar,
         text,
         timestamp,
         deleted: false,
@@ -289,12 +318,16 @@ export class Store {
       .where(and(eq(chat.id, id), eq(chat.user, user), eq(chat.deleted, false)))
       .returning({ timestamp: chat.timestamp })
     if (!row) throw new HttpError(404, 'Message unavailable or not yours.')
-    const [author] = await this.db.select({ name: users.name }).from(users).where(eq(users.id, user))
+    const [author] = await this.db
+      .select({ name: users.name, avatar })
+      .from(users)
+      .where(eq(users.id, user))
     return {
       type: 'chat',
       id,
       timestamp: row.timestamp,
       name: author?.name ?? deletedAccount,
+      avatar: author?.avatar ?? null,
       userId: author ? user : null,
       text: deletedMessage,
       deleted: true,
@@ -306,6 +339,7 @@ export class Store {
         id: chat.id,
         userId: chat.user,
         name: users.name,
+        avatar,
         text: chat.text,
         timestamp: chat.timestamp,
         deleted: chat.deleted,

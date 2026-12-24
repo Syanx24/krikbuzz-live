@@ -31,6 +31,7 @@ test('private preferences, owned chat deletion, reauthentication and permanent a
     return { status: response.status, data: response.status === 204 ? null : await response.json() }
   }
   const profile = {
+    avatar: 'cap',
     team: 'India',
     country: 'Ireland',
     league: 'IPL',
@@ -62,6 +63,7 @@ test('private preferences, owned chat deletion, reauthentication and permanent a
   assert.deepEqual(other.user.profile, {})
   assert.equal((await call('PATCH', me, undefined, { role: 'admin' })).status, 401)
   assert.equal((await call('PATCH', me, token, { profile: { team: [] } })).status, 400)
+  assert.equal((await call('PATCH', me, token, { profile: { avatar: 'unknown' } })).status, 400)
   assert.equal((await call('PATCH', me, token, { name: 'Invalid\nname' })).status, 400)
   assert.equal((await call('PATCH', me, token, { name: 'you idiot' })).status, 422)
   const ws = new WebSocket('ws://' + host + '/ws?matchId=demo&since=1')
@@ -72,7 +74,9 @@ test('private preferences, owned chat deletion, reauthentication and permanent a
   const message = (await call('POST', room + '/chat', token, { text: 'What a finish!' })).data
   const event = await first
   assert.equal(event.userId, user.id)
+  assert.equal(event.avatar, 'cap')
   assert.deepEqual(Object.keys(event).sort(), [
+    'avatar',
     'deleted',
     'id',
     'name',
@@ -102,15 +106,36 @@ test('private preferences, owned chat deletion, reauthentication and permanent a
     profile: { ...profile, role: 'admin' },
   })
   assert.deepEqual(modified.data.user, { ...user, name: 'MatchFan' })
-  assert.deepEqual(await renamed, { type: 'profile', name: 'MatchFan', deleted: false, userId: user.id })
+  assert.deepEqual(await renamed, {
+    type: 'profile',
+    name: 'MatchFan',
+    avatar: 'cap',
+    deleted: false,
+    userId: user.id,
+  })
   assert.deepEqual((await call('GET', me, other.token)).data.user, other.user)
   const snapshot = (await call('GET', room + '/snapshot')).data
   assert.equal(snapshot.chat.at(-1).name, 'MatchFan')
+  assert.equal(snapshot.chat.at(-1).avatar, 'cap')
   assert.equal(snapshot.chat.at(-1).id, second.id)
   assert.equal(snapshot.chat[0].text, deletedMessage)
   assert.doesNotMatch(JSON.stringify(snapshot), /Private pick|Ireland|first@example|What a finish!/)
+  const cached = [{ id: user.id, points: 10, played: 1, exact: 1 }]
+  assert.deepEqual(await service.db.withCurrentFans(cached), [
+    { ...cached[0], name: 'MatchFan', avatar: 'cap' },
+  ])
   const relogin = (await call('POST', '/auth/login', undefined, personal)).data
   assert.deepEqual(relogin.user, modified.data.user)
+  const updated = await call('PATCH', me, token, { profile: { ...profile, avatar: 'shades' } })
+  assert.equal(updated.status, 200)
+  assert.deepEqual(await service.db.withCurrentFans(cached), [
+    { ...cached[0], name: 'MatchFan', avatar: 'shades' },
+  ])
+  const savedChat = (await call('GET', room + '/chat')).data.chat
+  assert.deepEqual(
+    savedChat.map((row: { avatar: string }) => row.avatar),
+    ['shades', 'shades'],
+  )
   assert.equal(
     (await call('POST', room + '/predictions', token, { innings: 1, over: 2, bucket: '0-5' })).status,
     201,
@@ -129,9 +154,11 @@ test('private preferences, owned chat deletion, reauthentication and permanent a
   assert.equal((await call('GET', me, other.token)).status, 200)
   assert.equal((await call('POST', '/auth/login', undefined, personal)).status, 401)
   const erased = (await call('GET', room + '/chat')).data.chat
+  assert.deepEqual(await service.db.withCurrentFans(cached), [])
   assert.equal(erased.length, 2)
   for (const m of erased) {
     assert.equal(m.userId, null)
+    assert.equal(m.avatar, null)
     assert.equal(m.deleted, true)
     assert.equal(m.name, deletedAccount)
     assert.equal(m.text, deletedMessage)

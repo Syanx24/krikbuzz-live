@@ -3,7 +3,7 @@ import type { Express, RequestHandler } from 'express'
 import { authorize } from './auth.ts'
 import { balls, specials } from './schema.ts'
 import { HttpError, latest, matchLock, type Store } from './store.ts'
-import { choices, markets, resolveMarket, reward, type Special } from '../shared/markets.ts'
+import { choices, markets, resolveMarket, type Special } from '../shared/markets.ts'
 import type { Ball } from '../shared/cricket.ts'
 
 type Tx = Parameters<Parameters<Store['db']['transaction']>[0]>[0]
@@ -17,24 +17,28 @@ async function innings(tx: Tx, b: Ball) {
   return rows.map((r) => r.payload).filter((x) => x.innings === b.innings)
 }
 
-// Called inside the delivery transaction, at the same over boundary as the
-// original 10/3/0 competition. Resolve each distinct question once for all fans.
+// Resolve the answer once per practice question. Only ranked over predictions
+// earn points, in Store.append.
 export async function settleSpecials(tx: Tx, b: Ball) {
-  const open = and(eq(specials.game, b.game), eq(specials.innings, b.innings), isNull(specials.points))
+  const open = and(
+    eq(specials.game, b.game),
+    eq(specials.innings, b.innings),
+    isNull(specials.points),
+    isNull(specials.result),
+  )
   const questions = await tx.selectDistinct({ question: specials.question }).from(specials).where(open)
   if (!questions.length) return
   const history = await innings(tx, b)
-  for (const { question } of questions) {
-    const result = resolveMarket(question, history)
-    if (result === null) continue
-    await tx
-      .update(specials)
-      .set({
-        result,
-        points: sql`case when ${specials.choice}=${result} then ${reward}::integer else 0 end`,
-      })
-      .where(and(open, eq(specials.question, question)))
-  }
+  const answers = questions
+    .map(({ question }) => ({ question, answer: resolveMarket(question, history) }))
+    .filter(({ answer }) => answer !== null)
+  if (!answers.length) return
+  // One database round trip for the entire over while the match lock is held.
+  await tx.execute(sql`
+    update ${specials} set result = settled.answer
+    from jsonb_to_recordset(${JSON.stringify(answers)}::jsonb) as settled(question jsonb, answer int)
+    where ${open} and ${specials.question} = settled.question
+  `)
 }
 
 const fields = {
@@ -44,7 +48,8 @@ const fields = {
   question: specials.question,
   choice: specials.choice,
   result: specials.result,
-  points: specials.points,
+  // Keep the response shape while hiding obsolete rewards on historical picks.
+  points: sql<null>`null::integer`.as('points'),
 }
 
 export function specialRoutes(app: Express, base: string, db: Store, limit: RequestHandler) {
@@ -56,7 +61,8 @@ export function specialRoutes(app: Express, base: string, db: Store, limit: Requ
       .from(specials)
       .where(eq(specials.user, fan.id))
       .orderBy(desc(specials.seq), asc(specials.market))
-      .limit(60)
+      // Retain early locked wickets even after a full innings of practice picks.
+      .limit(200)
     res.json({ picks })
   })
   app.post(path, limit, async (req, res) => {
@@ -77,7 +83,7 @@ export function specialRoutes(app: Express, base: string, db: Store, limit: Requ
         throw new HttpError(409, 'That innings has closed.')
       const history = await innings(tx, b)
       const question = markets(history).find((q) => q.id === id)
-      if (!question || (question.kind === 'wicket' && question.over !== over))
+      if (!question || (question.kind !== 'milestone' && question.over !== over))
         throw new HttpError(409, 'The match has moved on. Check the latest question.')
       if (choice < 0 || choice >= choices(question).length)
         throw new HttpError(400, 'Choose one of the available answers.')

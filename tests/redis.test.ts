@@ -61,6 +61,6 @@ test(
     assert(response.ok)
     const board = await fetch('http://' + hosts[1] + '/api/matches/demo/leaderboard')
     assert(board.ok)
-    assert.equal(await client.get(process.env.REDIS_PREFIX + ':demo:board:2'), '[]')
+    assert.equal(await client.get(process.env.REDIS_PREFIX + ':demo:board:m4:2'), '[]')
   },
 )

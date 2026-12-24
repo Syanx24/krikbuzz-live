@@ -11,6 +11,16 @@ import {
 } from '../shared/cricket.ts'
 import { replay } from './mcg2022.ts'
 
+// Leave 1.1 s of headroom for scheduler and storage jitter. Start the next
+// transaction up to 100 ms early to cover the observed wait for the match lock.
+const targetMs = 1900
+export const minimumSpacingMs = 1800
+
+export function nextDeliveryDelay(timestamp: number, now: number, started = timestamp) {
+  const lead = Math.min(targetMs - minimumSpacingMs, Math.max(0, timestamp - started))
+  return Math.min(targetMs, Math.max(0, timestamp + targetMs - lead - now))
+}
+
 const extras = { Wd: 1, '3Wd': 3, Nb: 1, Nb6: 1, Lb: 1, '2B': 2, '3B': 3 }
 const dismissals = new Set<Dismissal>([
   'caught',

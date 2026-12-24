@@ -30,7 +30,7 @@ export function Dialog({
         // Native modal inertness still allows Tab to leave for browser chrome.
         const controls = Array.from(
           event.currentTarget.querySelectorAll<HTMLElement>(
-            'button:enabled,input:enabled,select:enabled,a[href],textarea:enabled',
+            'button:enabled,input:enabled,select:enabled,a[href],textarea:enabled,[tabindex="0"]',
           ),
         ).filter((el) => el.tabIndex >= 0 && el.getClientRects().length)
         const first = controls[0],
@@ -77,28 +77,68 @@ export function Ask({ online }: { online: boolean }) {
   const [question, write] = useState('')
   const [result, show] = useState<Answer>()
   const [asked, setAsked] = useState('')
+  const [previous, remember] = useState<{ id: number; question: string; result: Answer }[]>([])
+  const [turnId, setTurnId] = useState(0)
+  const [phase, setPhase] = useState<'idle' | 'waiting' | 'stopped'>('idle')
+  const busy = phase === 'waiting'
+  const request = useRef<AbortController | null>(null)
+  const thread = useRef<HTMLDivElement>(null)
+  const composer = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    const box = thread.current
+    if (box) box.scrollTop = box.scrollHeight
+  }, [busy, result])
   const [error, fail] = useState('')
-  const [busy, wait] = useState(false)
   const [listening, setListening] = useState(false)
   const mic = useRef<Recognition | null>(null)
-  useEffect(() => () => mic.current?.abort(), [])
+  useEffect(() => {
+    return () => {
+      mic.current?.abort()
+      request.current?.abort()
+      request.current = null
+    }
+  }, [])
+  function stop() {
+    if (!request.current) return
+    request.current.abort()
+    request.current = null
+    setPhase('stopped')
+    write((draft) => draft || asked)
+  }
   async function ask(text: string) {
-    if (!text.trim() || busy) return
+    if (!text.trim() || request.current) return
     if (!online) {
       fail('Reconnect to ask about this match.')
       return
     }
+    if (result) remember((turns) => [...turns.slice(-6), { id: turnId, question: asked, result }])
+    setTurnId(turnId + 1)
     setAsked(text)
-    wait(true)
+    const controller = new AbortController()
+    request.current = controller
+    setPhase('waiting')
     show(undefined)
     fail('')
     try {
-      show(await api<Answer>(room + '/ask', { question: text }))
+      const answer = await api<Answer>(
+        room + '/ask',
+        { question: text },
+        null,
+        'POST',
+        controller.signal,
+      )
+      if (request.current !== controller) return
+      show(answer)
       write((draft) => (draft === text ? '' : draft))
     } catch (e) {
+      if (request.current !== controller) return
+      write((draft) => draft || text)
       fail((e as Error).message)
     } finally {
-      wait(false)
+      if (request.current === controller) {
+        request.current = null
+        setPhase('idle')
+      }
     }
   }
   function listen() {
@@ -128,50 +168,83 @@ export function Ask({ online }: { online: boolean }) {
   }
   return (
     <>
-      <p>
-        Ask about players, overs, partnerships or the chase. Answers use this replay up to the latest
-        ball.
-      </p>
-      <div className="questions">
-        {[
-          'Who is the top scorer?',
-          'What’s the run rate?',
-          'How many sixes?',
-          'What happened last ball?',
-        ].map((q) => (
-          <button key={q} disabled={busy} onClick={() => void ask(q)}>
-            {q}
-          </button>
-        ))}
-      </div>
-      {(busy || result) && (
-        <div
-          className={'result' + (busy ? ' thinking' : '') + (result?.blocked ? ' blocked' : '')}
-          role="status"
-        >
-          <b>{asked}</b>
+      {turnId === 0 && (
+        <>
           <p>
-            {busy ? (
-              <>
-                <Sparkles aria-hidden size={18} /> Checking the match…
-                <i aria-hidden />
-              </>
-            ) : (
-              result?.answer
-            )}
+            Ask about players, overs, partnerships or the chase. Answers use this replay up to the latest
+            ball.
           </p>
-          {result && !result.blocked && (
-            <small>
-              {result.source === 'ai' ? (
-                <>
-                  <Sparkles size={13} /> AI match lookup
-                </>
-              ) : (
-                'Scorecard lookup'
-              )}{' '}
-              · Delivery #{result.seq}
-            </small>
+          <div className="questions">
+            {[
+              'Who is the top scorer?',
+              'What’s the run rate?',
+              'How many sixes?',
+              'What happened last ball?',
+            ].map((q) => (
+              <button
+                key={q}
+                onClick={(event) => {
+                  if (event.detail === 0) composer.current?.focus({ preventScroll: true })
+                  void ask(q)
+                }}
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {(previous.length > 0 || phase !== 'idle' || result) && (
+        <div
+          ref={thread}
+          className="aiThread"
+          role="region"
+          aria-label="Krikbuzz Ai conversation"
+          tabIndex={0}
+        >
+          {[...previous, ...(busy || result ? [{ id: turnId, question: asked, result }] : [])].map(
+            (turn, index) => {
+              const latest = index === previous.length
+              const reply = turn.result
+              return (
+                <div className="aiTurn" key={turn.id}>
+                  <p className="aiPrompt">{turn.question}</p>
+                  <div
+                    key={reply ? 'reply' : 'checking'}
+                    className={
+                      'result' + (!reply ? ' thinking' : '') + (reply?.blocked ? ' blocked' : '')
+                    }
+                    role={latest ? 'status' : undefined}
+                  >
+                    <p>
+                      {reply ? (
+                        reply.answer
+                      ) : (
+                        <>
+                          <Sparkles aria-hidden size={18} />
+                          Checking the match…
+                          <i aria-hidden />
+                        </>
+                      )}
+                    </p>
+                    {reply && !reply.blocked && (
+                      <small>
+                        {reply.source === 'ai' ? (
+                          <>
+                            <Sparkles size={13} aria-hidden /> Krikbuzz Ai
+                          </>
+                        ) : (
+                          'Scorecard lookup'
+                        )}{' '}
+                        · Delivery #{reply.seq}
+                      </small>
+                    )}
+                  </div>
+                </div>
+              )
+            },
           )}
+          {phase === 'stopped' && <p role="status">Response stopped.</p>}
         </div>
       )}
       <form
@@ -182,6 +255,7 @@ export function Ask({ online }: { online: boolean }) {
         }}
       >
         <input
+          ref={composer}
           aria-label="Match question"
           placeholder={listening ? 'Listening…' : 'Ask about this match…'}
           maxLength={300}
@@ -200,8 +274,19 @@ export function Ask({ online }: { online: boolean }) {
             <Mic />
           </button>
         )}
-        <button className="primary" aria-label="Ask" disabled={busy}>
-          <Send />
+        <button
+          className="primary aiSend"
+          type={busy ? 'button' : 'submit'}
+          aria-label={busy ? 'Stop response' : 'Ask'}
+          title={busy ? 'Stop response' : 'Ask'}
+          aria-busy={busy}
+          onClick={(event) => {
+            if (!busy) return
+            event.preventDefault()
+            stop()
+          }}
+        >
+          {busy ? <span className="stopGlyph" aria-hidden /> : <Send aria-hidden />}
         </button>
       </form>
       {error && <p role="alert">{error}</p>}
@@ -419,7 +504,9 @@ export function Alerts() {
         />
         Show a banner during live play
       </label>
-      <p>See the batter and score when a wicket falls in this tab.</p>
+      <p>
+        See the batter and score<span className="wicketTiming"> when a wicket falls</span> in this tab.
+      </p>
       <h3>Device notifications</h3>
       <p>Receive wicket alerts even when this tab is closed.</p>
       {!key && !error && <p role="status">Checking notification settings…</p>}

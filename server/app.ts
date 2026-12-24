@@ -16,9 +16,12 @@ import {
   updateProfile,
 } from './auth.ts'
 import { specialRoutes } from './markets.ts'
-import { deletedAccount } from '../shared/profile.ts'
+import { minimumSpacingMs, nextDeliveryDelay } from './simulator.ts'
+import { deletedAccount, type AvatarId } from '../shared/profile.ts'
 import { hub, cursor } from './hub.ts'
-import { ask, commentary, moderate, summarize, type Complete } from './ai.ts'
+import { aiEnabled, ask, commentary, complete, moderate, summarize, type Complete } from './ai.ts'
+import { replayAI } from './replayAI.ts'
+import { abusive } from './abuse.ts'
 import { subscribe, publicKey, notify, testAlert } from './push.ts'
 import { fixture, teams, nextOver, type Outcome } from '../shared/cricket.ts'
 
@@ -33,13 +36,15 @@ type Options = {
 }
 
 export async function createApp(options: Options) {
+  const db = new Store(options.url)
+  await db.migrate()
+  const replay =
+    aiEnabled && !options.interactiveOnly && !options.model ? replayAI(db, complete) : undefined
   // A local preview may opt out of continuous provider calls without
   // weakening the stricter moderation policy for on-demand chat.
   const backgroundModel: Complete | undefined = options.interactiveOnly
     ? async () => undefined
-    : options.model
-  const db = new Store(options.url)
-  await db.migrate()
+    : (options.model ?? replay?.complete)
   if (options.admin) {
     const [existing] = await db.db
       .select()
@@ -103,20 +108,31 @@ export async function createApp(options: Options) {
     if (b.wicket) defer(notify(db, b))
     return b
   }
-  if ((await db.last())?.fixture !== fixture.id) await tick(undefined, 2400)
+  const previous = await db.last()
+  const initial = previous?.fixture === fixture.id ? previous : await tick(undefined, minimumSpacingMs)
   let timer: ReturnType<typeof setTimeout>
+  let retryMs = 100
   async function pump() {
     if (closed) return
-    let delay = 500
+    const started = Date.now()
+    let delay: number
     try {
-      const last = (await tick(undefined, 2400)) ?? (await db.current())
-      delay = Math.max(50, 2450 - (Date.now() - last.timestamp))
+      const issued = await tick(undefined, minimumSpacingMs)
+      const head = issued ?? (await db.current())
+      // Schedule from the actual durable delivery, never from transaction
+      // completion. A competing producer or admin may have moved the clock.
+      delay = nextDeliveryDelay(head.timestamp, Date.now(), issued ? started : undefined)
+      retryMs = 100
     } catch {
+      // Recover a transient error promptly without polling a prolonged outage.
+      delay = retryMs
+      retryMs = Math.min(retryMs * 2, 1600)
       console.warn('Simulator retrying after storage error')
     }
     if (!closed) timer = setTimeout(() => void pump(), delay)
   }
-  if (options.simulate !== false) void pump()
+  if (options.simulate !== false)
+    timer = setTimeout(() => void pump(), initial ? nextDeliveryDelay(initial.timestamp, Date.now()) : 0)
   app.disable('x-powered-by')
   if (process.env.TRUST_PROXY_HOPS) app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS))
   app.use(
@@ -168,20 +184,21 @@ export async function createApp(options: Options) {
   app.get('/api/auth/me', async (req, res) => {
     res.json({ user: await authorize(db, req) })
   })
-  function changedProfile(userId: number, name: string, deleted = false) {
-    send({ type: 'profile', userId, name, deleted })
+  function changedProfile(userId: number, name: string, avatar: AvatarId | null, deleted = false) {
+    send({ type: 'profile', userId, name, avatar, deleted })
     defer(db.leaderboard().then((leaderboard) => send({ type: 'leaderboard', leaderboard })))
   }
   app.patch('/api/auth/me', limit(15), async (req, res) => {
     const current = await authorize(db, req)
     const user = await updateProfile(db, current, req.body ?? {})
-    if (user.name !== current.name) changedProfile(user.id, user.name)
+    if (user.name !== current.name || user.profile.avatar !== current.profile.avatar)
+      changedProfile(user.id, user.name, user.profile.avatar ?? null)
     res.json({ user })
   })
   app.delete('/api/auth/me', limit(6), async (req, res) => {
     const current = await authorize(db, req)
     await deleteAccount(db, current, req.body?.password)
-    changedProfile(current.id, deletedAccount, true)
+    changedProfile(current.id, deletedAccount, null, true)
     res.sendStatus(204)
   })
   app.get('/api/matches', async (_, res) => {
@@ -255,12 +272,18 @@ export async function createApp(options: Options) {
   app.get(base + '/leaderboard', async (_, res) => {
     res.json({ leaderboard: await events.leaderboard((await db.current()).seq) })
   })
+  app.get(base + '/leaderboard/me', limit(60), async (req, res) => {
+    const user = await authorize(db, req)
+    res.json({ entry: await db.personalStanding(user.id) })
+  })
   app.get(base + '/chat', async (_, res) => {
     res.json({ chat: await db.chats() })
   })
   app.post(base + '/chat', async (req, res) => {
     const user = await authorize(db, req)
     const text = field(req.body?.text, 280)
+    // Reject obvious abuse before it consumes a slot or a model request.
+    if (abusive(text)) throw new HttpError(422, 'Message blocked. Keep the chat respectful.')
     await db.reserve(user.id)
     const moderation = await moderate(text, options.model)
     const timestamp = Date.now()
@@ -277,9 +300,15 @@ export async function createApp(options: Options) {
     res.json(message)
   })
   app.post(base + '/ask', limit(40), async (req, res) => {
-    res.json(
-      await ask(field(req.body?.question, 300), await db.game((await db.current()).game), options.model),
-    )
+    const controller = new AbortController()
+    res.once('close', () => {
+      if (!res.writableEnded) controller.abort()
+    })
+    const question = field(req.body?.question, 300)
+    const balls = await db.game((await db.current()).game)
+    if (controller.signal.aborted) return
+    const answer = await ask(question, balls, options.model, controller.signal)
+    if (!controller.signal.aborted) res.json(answer)
   })
   app.get(base + '/push', (_, res) => {
     res.json({ publicKey })
@@ -337,6 +366,7 @@ export async function createApp(options: Options) {
     tick,
     async close() {
       closed = true
+      replay?.close()
       clearTimeout(timer)
       events.close()
       await vite?.close()

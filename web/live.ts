@@ -7,10 +7,12 @@ export async function api<T>(
   body?: object,
   session?: Session | null,
   method?: 'POST' | 'PATCH' | 'DELETE',
+  signal?: AbortSignal,
 ): Promise<T> {
+  const timeout = AbortSignal.timeout(12000)
   const res = await fetch(url, {
     method: method ?? (body ? 'POST' : 'GET'),
-    signal: AbortSignal.timeout(12000),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     headers: {
       'Content-Type': 'application/json',
       ...(session ? { Authorization: 'Bearer ' + session.token } : {}),
@@ -220,15 +222,18 @@ export function useLive() {
                     ? {
                         ...m,
                         name: e.name,
+                        avatar: null,
                         userId: null,
                         deleted: true,
                         text: 'This user deleted this message.',
                       }
-                    : { ...m, name: e.name },
+                    : { ...m, name: e.name, avatar: e.avatar },
               ),
               leaderboard: e.deleted
                 ? old.leaderboard.filter((a) => a.id !== e.userId)
-                : old.leaderboard.map((a) => (a.id === e.userId ? { ...a, name: e.name } : a)),
+                : old.leaderboard.map((a) =>
+                    a.id === e.userId ? { ...a, name: e.name, avatar: e.avatar } : a,
+                  ),
             }))
           }
           if (e.type === 'summary') {

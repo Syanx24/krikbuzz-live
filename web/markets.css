@@ -13,6 +13,13 @@
   color: var(--pale);
   font-size: 15px;
 }
+.specialIntro .practiceRecord {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--lavender);
+  font-weight: 600;
+}
 .specialError {
   color: var(--coral);
 }
@@ -38,6 +45,20 @@
 }
 .specialCard.wicketPick {
   background: #ffab96;
+}
+.specialCard.practiceCard {
+  background: var(--cream);
+}
+.specialCard .practiceTag {
+  background: #e3dbff;
+  color: #44347e;
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 3px 10px;
+  border-radius: 20px;
+}
+.practiceCard .specialAnswers button:not([aria-pressed='true']) {
+  background: #ffffff85;
 }
 .specialLabel {
   display: flex;
@@ -78,11 +99,11 @@
   background: var(--ink);
   color: var(--cream);
 }
-.specialCard .primary:disabled:not(.savedPick) {
+.specialCard .primary:disabled:not(.locked) {
   background: #36494c;
   color: var(--cream);
 }
-.specialCard .savedPick {
+.specialCard .locked {
   background: #ecfff3;
   color: var(--ink);
 }
@@ -129,8 +150,7 @@
     transform: translateY(-2px);
     border-color: var(--ink);
   }
-  .specialAnswers button[aria-pressed='true']:not(:disabled),
-  .specialCard .savedPick {
+  .specialAnswers button[aria-pressed='true']:not(:disabled) {
     animation: pick-settle 220ms ease-out;
   }
   @keyframes pick-settle {

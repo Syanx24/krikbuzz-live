@@ -1,11 +1,11 @@
-import type { Preferences } from './profile.ts'
+import type { AvatarId, Preferences } from './profile.ts'
 export const fixture = {
   id: 'mcg-2022-10-23',
   date: '2022-10-23',
   venue: 'Melbourne Cricket Ground',
   competition: "ICC Men's T20 World Cup",
   stage: 'Super 12',
-  time: '7 pm AEDT · 1.30 pm IST',
+  time: '1:30 PM IST · 8:00 AM GMT',
   toss: 'India won the toss and chose to field',
   umpires: 'Marais Erasmus and Rod Tucker',
   thirdUmpire: 'Richard Kettleborough',
@@ -94,18 +94,20 @@ export type Message = {
   type: 'chat'
   id: number
   userId?: number | null
+  avatar?: AvatarId | null
   deleted?: boolean
   name: string
   text: string
   timestamp: number
 }
+export const leaderboardLimit = 100
 export type Entry = {
   id: number
   name: string
+  avatar?: AvatarId | null
   points: number
   played: number
   exact: number
-  bonus?: number
 }
 export type Pick = { game: number; innings: number; over: number; bucket: Bucket; points: number | null }
 export type Summary = {

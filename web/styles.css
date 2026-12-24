@@ -14,7 +14,7 @@
   --graphite: #23292c;
   --cream: #fff8e8;
   --ink: #121b20;
-  --aqua: #8ee5de;
+  --aqua: #47ccd3;
   --mint: #40c79f;
   --butter: #ffd372;
   --coral: #ff796c;
@@ -148,7 +148,6 @@ nav,
 .rates span,
 .sectionTitle,
 .feedHeading,
-.points,
 h2,
 .chatLive,
 .message,
@@ -180,14 +179,88 @@ header {
   white-space: nowrap;
 }
 .brand img {
-  filter: invert(1) hue-rotate(135deg) saturate(0.62);
   margin-right: 9px;
   width: 41px;
   height: auto;
+  transform-origin: 60% 50%;
+  pointer-events: none;
 }
-.brand span {
+.brandLive {
   color: var(--aqua);
   margin-left: 5px;
+}
+.brandI {
+  display: inline-block;
+  position: relative;
+}
+/* Keep Outfit's italic stem and replace just the printed dot. */
+.brandI > span {
+  display: block;
+  clip-path: inset(35% -0.2em -0.1em);
+}
+.brandI::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  left: 0.14em;
+  top: 0.07em;
+  width: 0.26em;
+  height: 0.26em;
+  border-radius: 50%;
+  background: var(--aqua) url('/ball.svg') right center / 130% auto no-repeat;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .brandI::after {
+    animation: dotDrop 620ms both;
+  }
+  .brand img {
+    animation: ballRush 540ms 620ms both;
+  }
+  @keyframes dotDrop {
+    0% {
+      transform: translate(0.56em, -2.25em) rotate(-205deg) scale(3.1);
+      animation-timing-function: ease-in;
+    }
+    53% {
+      transform: translateY(0.025em) rotate(-24deg) scale(1.28, 0.8);
+      animation-timing-function: ease-out;
+    }
+    73% {
+      transform: translateY(-0.24em) rotate(-10deg) scale(1.1);
+      animation-timing-function: ease-in;
+    }
+    90% {
+      transform: translateY(0.01em) scale(1.06, 0.92);
+    }
+    100% {
+      transform: none;
+    }
+  }
+  @keyframes ballRush {
+    /* Cross the viewport quickly, then brake over the last ball width. */
+    0% {
+      transform: translateX(-100vw) scale(1.26, 0.9);
+      animation-timing-function: cubic-bezier(0.1, 0.68, 0.25, 0.96);
+    }
+    24% {
+      transform: translateX(-100%) scale(1.14, 0.95);
+      animation-timing-function: cubic-bezier(0.22, 0.62, 0.42, 1);
+    }
+    52% {
+      transform: translateX(0.21em) rotate(5deg) scale(0.94, 1.05);
+      animation-timing-function: ease-in-out;
+    }
+    71% {
+      transform: translateX(-0.12em) rotate(-3deg);
+      animation-timing-function: ease-in-out;
+    }
+    87% {
+      transform: translateX(0.04em) rotate(1deg);
+    }
+    100% {
+      transform: none;
+    }
+  }
 }
 nav {
   gap: 6px;
@@ -244,6 +317,31 @@ nav [aria-current] svg {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+.signin[data-member] {
+  padding: 4px 14px 4px 4px;
+}
+.signin .fanAvatar {
+  display: block;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+}
+@media (max-width: 880px) {
+  .signin[data-member] {
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 50%;
+  }
+  .signin[data-member] span {
+    display: none;
+  }
+  .signin .fanAvatar {
+    width: 40px;
+    height: 40px;
+  }
 }
 .full {
   width: 100%;
@@ -325,8 +423,6 @@ main.wrap {
   border-radius: 99px;
   line-height: 1.45;
   font-weight: 700;
-}
-.live {
   background: var(--ink);
   color: var(--cream);
   padding: 5px 12px;
@@ -335,10 +431,38 @@ main.wrap {
 }
 .live i,
 .chatLive i {
+  position: relative;
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: var(--coral);
+}
+.live i::after,
+.chatLive i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 5px 1px var(--coral);
+  opacity: 0.45;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .live i::after,
+  .chatLive i::after {
+    animation: livePulse 2s ease-in-out infinite;
+  }
+  @keyframes livePulse {
+    0%,
+    100% {
+      opacity: 0.25;
+      transform: scale(0.8);
+    }
+    50% {
+      opacity: 0.95;
+      transform: scale(1.2);
+    }
+  }
 }
 .waiting {
   color: var(--butter);
@@ -649,8 +773,9 @@ h2 svg {
   width: 36px;
 }
 .deliveries .token:is(.token-0, .token-1, .token-2, .token-3) {
-  background: #eae5d6;
+  background: #fffaf0;
   color: var(--ink);
+  box-shadow: inset 0 0 0 1px #e1d6bf;
 }
 .deliveries b {
   font-weight: 650;
@@ -723,8 +848,7 @@ h2 svg {
 .predict .primary:disabled:not(.locked) {
   background: #474537;
 }
-.predict .locked,
-.points.scored {
+.predict .locked {
   background: var(--mint);
   color: var(--ink);
 }
@@ -733,21 +857,10 @@ h2 svg {
   margin: 6px 0;
   font-weight: 600;
 }
-.rules,
-.points {
+.rules {
   border-radius: 14px;
   padding: 12px;
   background: #ffeaaf;
-}
-.points {
-  width: 100%;
-  margin-top: 12px;
-  font-size: 14px;
-  gap: 6px;
-}
-.points span {
-  margin-left: auto;
-  text-decoration: underline;
 }
 .askShortcut {
   width: 100%;
@@ -767,14 +880,6 @@ h2 svg {
 .chat {
   background: var(--graphite);
   color: var(--cream);
-}
-.chatLive {
-  color: var(--aqua);
-  text-transform: uppercase;
-  letter-spacing: 0.7px;
-}
-.chatLive i {
-  background: var(--mint);
 }
 .messages {
   max-height: 340px;
@@ -804,29 +909,28 @@ h2 svg {
   color: var(--cream);
 }
 .message {
-  gap: 10px;
+  gap: 8px;
   align-items: start;
   padding: 10px 0;
-  font-size: 15px;
+  font-size: 14px;
   overflow-wrap: anywhere;
 }
-.avatar,
-.initials {
+.avatar {
   display: inline-grid;
   place-items: center;
   flex: none;
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: var(--aqua);
-  color: var(--ink);
-  font-weight: 700;
+  overflow: hidden;
 }
-.message:nth-child(3n + 2) .avatar {
-  background: var(--butter);
+.avatar .fanAvatar {
+  width: 100%;
+  height: 100%;
 }
-.message:nth-child(3n) .avatar {
-  background: var(--lavender);
+.anonymousFan {
+  background: #394449;
+  color: var(--pale);
 }
 .message time {
   font-size: 12px;
@@ -874,6 +978,8 @@ h2 svg {
   width: 44px;
   padding: 0;
   min-height: 44px;
+}
+.askForm .primary {
   border-radius: 13px;
 }
 .chat form button:disabled {
@@ -1055,7 +1161,7 @@ dialog::backdrop {
 .modal > p {
   margin-bottom: 18px;
 }
-.modal[data-sheet='Ask the match'] {
+.modal[data-sheet='Krikbuzz Ai'] {
   background: #e5dffd;
 }
 .modal[data-sheet='Leaderboard'] {
@@ -1163,6 +1269,7 @@ p[role='alert'] {
 }
 .rankings th {
   font-size: 13px;
+  font-weight: 700;
 }
 .rankings th:first-child,
 .rankings th:last-child {
@@ -1172,7 +1279,7 @@ p[role='alert'] {
 .rankings th:nth-child(4) {
   width: 12%;
 }
-.rankings :is(td, th):nth-child(2) {
+.rankings td:nth-child(2) {
   text-align: left;
   white-space: normal;
 }
@@ -1185,16 +1292,19 @@ p[role='alert'] {
   font-size: 18px;
 }
 .rankings tbody tr {
-  background: #efe9d9;
+  background: #efeee8;
 }
-.rankings tbody tr:first-child {
-  background: var(--butter);
+.rankings tbody tr.you {
+  background: #78b8ff;
 }
-.rankings tbody tr:nth-child(2) {
-  background: var(--aqua);
+.rankings tbody tr[data-rank='1'] {
+  background: #ff8b24;
 }
-.rankings tbody tr:nth-child(3) {
-  background: #ffa899;
+.rankings tbody tr[data-rank='2'] {
+  background: #fff;
+}
+.rankings tbody tr[data-rank='3'] {
+  background: #59d68c;
 }
 .rankings tr.you td {
   box-shadow:
@@ -1217,11 +1327,6 @@ p[role='alert'] {
   gap: 8px;
   font-weight: 600;
 }
-.initials {
-  background: var(--ink);
-  color: var(--cream);
-  font-size: 13px;
-}
 .wicketToast {
   display: flex;
   align-items: center;
@@ -1242,7 +1347,11 @@ p[role='alert'] {
   animation: sheet 0.2s ease-out;
 }
 .wicketToast img {
-  filter: brightness(0.34);
+  background: var(--coal);
+  border-radius: 50%;
+  padding: 5px;
+  aspect-ratio: 1;
+  object-fit: contain;
   animation: roll 0.3s ease-out;
 }
 .wicketToast p {
@@ -1518,6 +1627,9 @@ p[role='alert'] {
   }
 }
 @media (max-width: 740px) {
+  .alertSettings .wicketTiming {
+    display: none;
+  }
   :root {
     --bottom: calc(76px + env(safe-area-inset-bottom));
     scroll-padding-bottom: var(--bottom);
@@ -1629,8 +1741,7 @@ p[role='alert'] {
     align-items: center;
   }
   .predict .sectionTitle,
-  .predict p,
-  .predict .points {
+  .predict p {
     grid-column: 1/-1;
   }
   .predict p {
@@ -1769,12 +1880,14 @@ p[role='alert'] {
     letter-spacing: 0;
     gap: 6px 8px;
   }
-  .live {
+  .live,
+  .chatLive {
     font-size: 10px;
     gap: 5px;
     padding: 4px 8px;
   }
-  .live i {
+  .live i,
+  .chatLive i {
     width: 6px;
     height: 6px;
   }
@@ -1833,12 +1946,6 @@ p[role='alert'] {
   .outlook {
     font-size: 15px;
     letter-spacing: -0.2px;
-    background: #75d6ce;
-    margin: 0 -16px -16px;
-    min-height: 40px;
-    display: flex;
-    align-items: center;
-    padding: 7px 16px;
   }
 
   .overBalls > b,
@@ -2046,10 +2153,9 @@ p[role='alert'] {
   .rankings td:last-child {
     font-size: 15px;
   }
-  .initials {
+  .fanName .avatar {
     width: 28px;
     height: 28px;
-    font-size: 11px;
   }
   .fanName {
     gap: 5px;
@@ -2083,7 +2189,8 @@ p[role='alert'] {
     font-size: 11px;
     gap: 6px;
   }
-  .live {
+  .live,
+  .chatLive {
     font-size: 9px;
   }
   .stadium,
@@ -2119,8 +2226,6 @@ p[role='alert'] {
     width: 21px;
   }
   .outlook {
-    margin: 0 -12px -12px;
-    padding-inline: 12px;
     font-size: 14px;
   }
 

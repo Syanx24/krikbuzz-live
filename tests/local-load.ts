@@ -10,7 +10,7 @@ try {
     await once(app.server, 'listening')
     const address = app.server.address()
     if (!address || typeof address === 'string') throw Error('Missing local address')
-    process.argv[2] = 'http://127.0.0.1:' + address.port
+    process.argv.splice(2, 0, 'http://127.0.0.1:' + address.port)
     await import('./load.ts')
   } finally {
     await app.close()

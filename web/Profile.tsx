@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useLayoutEffect, useState, type FormEvent } from 'react'
 import { ChevronDown, LogOut, Trash2 } from 'lucide-react'
 import type { Fan, Session } from '../shared/cricket.ts'
 import { ageRanges, type Preferences } from '../shared/profile.ts'
 import { api } from './live.ts'
+import { AvatarPicker } from './FanAvatar.tsx'
 import './profile.css'
 
 type Props = {
@@ -26,6 +27,108 @@ function Username({ name = '' }: { name?: string }) {
         required
       />
     </label>
+  )
+}
+
+// Keep custom entries possible for leagues and teams outside the suggestions.
+function SuggestedField({
+  label,
+  field,
+  initial,
+  items,
+  placeholder,
+}: {
+  label: string
+  field: string
+  initial?: string
+  items: string[]
+  placeholder: string
+}) {
+  const id = useId()
+  const [text, setText] = useState(initial ?? '')
+  const [open, show] = useState(false)
+  const [active, highlight] = useState(-1)
+  const [above, setAbove] = useState(false)
+  const matches = items.filter((item) => item.toLowerCase().includes(text.trim().toLowerCase()))
+  const visible = open && matches.length > 0
+  function choose(item: string) {
+    setText(item)
+    show(false)
+    highlight(-1)
+  }
+  function reveal(input: HTMLInputElement) {
+    const rect = input.getBoundingClientRect()
+    const bounds = input.closest('dialog')!.getBoundingClientRect()
+    const bottom = Math.min(bounds.bottom, window.visualViewport?.height ?? innerHeight)
+    setAbove(bottom - rect.bottom < 196 && bottom - rect.bottom < rect.top - bounds.top)
+    highlight(-1)
+    show(true)
+  }
+  useLayoutEffect(() => {
+    if (active >= 0 && visible)
+      document.getElementById(id + '-' + active)?.scrollIntoView({ block: 'nearest' })
+  }, [active, visible, id])
+  return (
+    <div className="suggested">
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        name={field}
+        autoComplete="off"
+        maxLength={48}
+        placeholder={placeholder}
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={visible}
+        aria-controls={id + '-options'}
+        aria-activedescendant={visible && active >= 0 ? id + '-' + active : undefined}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value)
+          reveal(e.currentTarget)
+        }}
+        onClick={(e) => reveal(e.currentTarget)}
+        onBlur={() => show(false)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && visible) {
+            e.preventDefault()
+            e.stopPropagation()
+            show(false)
+            highlight(-1)
+          } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            if (!matches.length) return
+            e.preventDefault()
+            if (!visible) reveal(e.currentTarget)
+            highlight((i) =>
+              e.key === 'ArrowDown' ? (i + 1) % matches.length : i <= 0 ? matches.length - 1 : i - 1,
+            )
+          } else if (e.key === 'Enter' && visible && active >= 0) {
+            e.preventDefault()
+            choose(matches[active])
+          }
+        }}
+      />
+      <ul
+        role="listbox"
+        aria-label={field === 'team' ? 'Suggested teams' : 'Suggested leagues'}
+        className={above ? 'options above' : 'options'}
+        id={id + '-options'}
+        hidden={!visible}
+      >
+        {matches.map((item, i) => (
+          <li
+            key={item}
+            role="option"
+            id={id + '-' + i}
+            aria-selected={active === i}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => choose(item)}
+          >
+            {item}
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 
@@ -53,47 +156,31 @@ function CricketFields({ profile = {} }: { profile?: Preferences }) {
             ))}
           </select>
         </label>
-        <label>
-          National team
-          <input
-            name="team"
-            maxLength={48}
-            defaultValue={profile.team}
-            list="countries"
-            placeholder="Team you support"
-          />
-          <datalist id="countries">
-            {[
-              'India',
-              'Pakistan',
-              'Australia',
-              'Bangladesh',
-              'England',
-              'New Zealand',
-              'South Africa',
-              'Sri Lanka',
-              'West Indies',
-              'Afghanistan',
-            ].map((t) => (
-              <option key={t} value={t} />
-            ))}
-          </datalist>
-        </label>
-        <label>
-          Favourite league
-          <input
-            name="league"
-            maxLength={48}
-            defaultValue={profile.league}
-            list="leagues"
-            placeholder="e.g. IPL"
-          />
-          <datalist id="leagues">
-            {['IPL', 'WPL', 'PSL', 'BBL', 'CPL', 'SA20', 'The Hundred'].map((t) => (
-              <option key={t} value={t} />
-            ))}
-          </datalist>
-        </label>
+        <SuggestedField
+          label="National team"
+          field="team"
+          initial={profile.team}
+          placeholder="Team you support"
+          items={[
+            'India',
+            'Pakistan',
+            'Australia',
+            'Bangladesh',
+            'England',
+            'New Zealand',
+            'South Africa',
+            'Sri Lanka',
+            'West Indies',
+            'Afghanistan',
+          ]}
+        />
+        <SuggestedField
+          label="Favourite league"
+          field="league"
+          initial={profile.league}
+          placeholder="e.g. IPL"
+          items={['IPL', 'WPL', 'PSL', 'BBL', 'CPL', 'SA20', 'The Hundred']}
+        />
         <label>
           Which team do you follow in that league?
           <input name="leagueTeam" maxLength={48} defaultValue={profile.leagueTeam} />
@@ -258,6 +345,7 @@ export function Account({ session, change, profileError, retryProfile }: Props) 
           Sign out
         </button>
       </div>
+      <AvatarPicker user={session.user} />
       <Username name={session.user.name} />
       <CricketFields profile={session.user.profile} />
       {error && <p role="alert">{error}</p>}

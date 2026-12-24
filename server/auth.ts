@@ -3,7 +3,7 @@ import { users, sessions, chat, predictions, quota } from './schema.ts'
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import type { Request } from 'express'
 import type { Fan } from '../shared/cricket.ts'
-import { ageRanges, deletedAccount, type Preferences } from '../shared/profile.ts'
+import { ageRanges, deletedAccount, isAvatar, type Preferences } from '../shared/profile.ts'
 import { abusive } from './abuse.ts'
 import { Store, HttpError } from './store.ts'
 
@@ -51,6 +51,10 @@ function preferences(raw: unknown): Preferences {
     throw new HttpError(400, 'Invalid cricket preferences.')
   const input = raw as Record<string, unknown>
   const profile: Preferences = {}
+  if (input.avatar !== undefined) {
+    if (!isAvatar(input.avatar)) throw new HttpError(400, 'Choose an available avatar.')
+    profile.avatar = input.avatar
+  }
   for (const key of ['country', 'team', 'league', 'leagueTeam', 'ageRange'] as const) {
     const value = input[key]
     if (value === undefined || value === '') continue
