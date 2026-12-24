@@ -1,144 +1,198 @@
-import { test } from 'node:test'
+import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { postgres } from '../scripts/postgres.ts'
+import { register } from '../server/auth.ts'
 import { WebSocket } from 'ws'
 import { createApp } from '../server/app.ts'
 import { Store } from '../server/store.ts'
 import { delivery } from '../server/simulator.ts'
-import { ask,commentary,moderate,summarize } from '../server/ai.ts'
+import { ask, commentary, moderate, summarize } from '../server/ai.ts'
 import type { Ball } from '../shared/cricket.ts'
 
-const local = async()=>undefined
+let cluster: Awaited<ReturnType<typeof postgres>>
+before(async () => {
+  cluster = await postgres()
+})
+after(async () => {
+  await cluster?.stop()
+})
+const local = async () => undefined
 async function fixture() {
-  const service=await createApp({path:':memory:',simulate:false,model:local,
-    admin:{email:'admin@example.test',password:'test-only-admin'}})
-  service.server.listen(0,'127.0.0.1')
-  await once(service.server,'listening')
-  const address=service.server.address()
-  assert(address && typeof address!=='string')
-  const base='http://127.0.0.1:'+address.port
-  const request=async (path:string,body?:object,token?:string)=>{
-    const res=await fetch(base+'/api/'+path,{method:body?'POST':'GET',
-      headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)})
-    const data=res.status===204 ? null : await res.json()
-    return {status:res.status,data}
+  const service = await createApp({
+    url: await cluster.fresh(),
+    simulate: false,
+    model: local,
+    admin: { email: 'admin@example.test', password: 'test-only-admin' },
+  })
+  service.server.listen(0, '127.0.0.1')
+  await once(service.server, 'listening')
+  const address = service.server.address()
+  assert(address && typeof address !== 'string')
+  const base = 'http://127.0.0.1:' + address.port
+  const request = async (path: string, body?: object, token?: string) => {
+    const res = await fetch(base + '/api/' + path, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify(body),
+    })
+    const data = res.status === 204 ? null : await res.json()
+    return { status: res.status, data }
   }
-  const socket=(seq:number)=>new WebSocket(base.replace('http','ws')+'/ws?matchId=demo&since='+seq)
-  return {...service,request,socket}
+  const socket = (seq: number) =>
+    new WebSocket(base.replace('http', 'ws') + '/ws?matchId=demo&since=' + seq)
+  return { ...service, request, socket }
 }
 
-const fan={name:'Asha',email:'fan@example.test',password:'test-only-fan',role:'admin'}
-const room='matches/demo/'
+const fan = { name: 'Asha', email: 'fan@example.test', password: 'test-only-fan', role: 'admin' }
+const room = 'matches/demo/'
 
-test('health, session lifecycle, role enforcement and contract paths',async t=>{
-  const {request,close}=await fixture()
+test('health, session lifecycle, role enforcement and contract paths', async (t) => {
+  const { request, close } = await fixture()
   t.after(close)
-  assert.deepEqual((await request('health')).data,{status:'ok'})
-  assert.equal((await request('matches')).data.matches[0].id,'demo')
-  assert.equal((await request('matches/missing/balls')).status,404)
-  assert.equal((await request(room+'balls?since=-1')).status,400)
-  const {user,token}=(await request('auth/signup',fan)).data
-  assert.equal(user.role,'fan')
+  assert.deepEqual((await request('health')).data, { status: 'ok' })
+  assert.equal((await request('matches')).data.matches[0].id, 'demo')
+  assert.equal((await request('matches/missing/balls')).status, 404)
+  assert.equal((await request(room + 'balls?since=-1')).status, 400)
+  const { user, token } = (await request('auth/signup', fan)).data
+  assert.equal(user.role, 'fan')
   assert(!user.hash)
-  assert.equal((await request('auth/signup',fan)).status,409)
-  assert.equal((await request('auth/login',{...fan,password:'incorrect'})).status,401)
-  assert.equal((await request('auth/login',fan)).data.user.id,user.id)
-  assert.equal((await request(room+'simulate',{})).status,401)
-  assert.equal((await request(room+'simulate',{},token)).status,403)
-  const admin=await request('auth/login',{email:'admin@example.test',password:'test-only-admin'})
-  assert.equal((await request(room+'simulate',{},admin.data.token)).data.seq,2)
-  assert.equal((await request(room+'balls?since=1')).data.balls.length,1)
-  assert.equal((await request('auth/logout',{},token)).status,204)
-  assert.equal((await request(room+'chat',{text:'Hi'},token)).status,401)
+  assert.equal((await request('auth/signup', fan)).status, 409)
+  assert.equal((await request('auth/login', { ...fan, password: 'incorrect' })).status, 401)
+  assert.equal((await request('auth/login', fan)).data.user.id, user.id)
+  assert.equal((await request(room + 'simulate', {})).status, 401)
+  assert.equal((await request(room + 'simulate', {}, token)).status, 403)
+  const admin = await request('auth/login', { email: 'admin@example.test', password: 'test-only-admin' })
+  assert.equal((await request(room + 'simulate', {}, admin.data.token)).data.seq, 2)
+  assert.equal((await request(room + 'balls?since=1')).data.balls.length, 1)
+  assert.equal((await request('auth/logout', {}, token)).status, 204)
+  assert.equal((await request(room + 'chat', { text: 'Hi' }, token)).status, 401)
 })
 
-test('racing predictions, wide locks, exact score and live leaderboard',async t=>{
-  const {request,socket,tick,db,close}=await fixture()
+test(
+  'racing predictions, wide locks, exact score and live leaderboard',
+  { timeout: 30000 },
+  async (t) => {
+    const { request, socket, tick, db, close } = await fixture()
+    t.after(close)
+    const { token } = (await request('auth/signup', fan)).data
+    const pick = { innings: 1, over: 2, bucket: '6-10' }
+    const make = () => request(room + 'predictions', pick, token)
+    assert.equal((await request(room + 'predictions', { ...pick, bucket: '9' }, token)).status, 400)
+    assert.deepEqual((await Promise.all([make(), make()])).map((r) => r.status).sort(), [201, 409])
+    while (!(await db.current()).endOver) await tick(0)
+    await tick('Wd')
+    assert.equal((await make()).status, 409)
+    const ws = socket((await db.current()).seq)
+    const board = new Promise<number>((resolve) =>
+      ws.on('message', (raw) => {
+        const msg = JSON.parse(raw.toString())
+        if (msg.type === 'leaderboard' && msg.leaderboard.length) resolve(msg.leaderboard[0].points)
+      }),
+    )
+    await once(ws, 'open')
+    for (let i = 0; i < 6; i++) await tick(1)
+    assert.equal(await board, 10)
+    for (let i = 0; i < 6; i++) await tick(0)
+    assert.equal((await request(room + 'leaderboard')).data.leaderboard[0].points, 10)
+  },
+)
+
+test('chat fan-out, abuse 422 and rolling quota', async (t) => {
+  const { request, socket, close } = await fixture()
   t.after(close)
-  const {token}=(await request('auth/signup',fan)).data
-  const pick={innings:1,over:2,bucket:'6-10'}
-  const make=()=>request(room+'predictions',pick,token)
-  assert.equal((await request(room+'predictions',{...pick,bucket:'9'},token)).status,400)
-  assert.deepEqual((await Promise.all([make(),make()])).map(r=>r.status).sort(),[201,409])
-  while(!db.last()!.endOver) tick(0)
-  tick('Wd')
-  assert.equal((await make()).status,409)
-  const ws=socket(db.last()!.seq)
-  const board=new Promise<number>(resolve=>ws.on('message',raw=>{
-    const msg=JSON.parse(raw.toString())
-    if(msg.type==='leaderboard') resolve(msg.leaderboard[0].points)
-  }))
-  await once(ws,'open')
-  for(let i=0;i<6;i++) tick(1)
-  assert.equal(await board,10)
-  for(let i=0;i<6;i++) tick(0)
-  assert.equal((await request(room+'leaderboard')).data.leaderboard[0].points,10)
+  const { token } = (await request('auth/signup', fan)).data
+  const ws = socket(1)
+  await once(ws, 'open')
+  const first = once(ws, 'message')
+  const post = () => request(room + 'chat', { text: 'What a match!' }, token)
+  for (let i = 0; i < 5; i++) assert.equal((await post()).status, 201)
+  assert.equal(JSON.parse((await first)[0].toString()).type, 'chat')
+  assert.equal((await post()).status, 429)
+  const other = (await request('auth/signup', { ...fan, email: 'other@example.test' })).data.token
+  assert.equal((await request(room + 'chat', { text: 'you idiot' }, other)).status, 422)
+  assert.equal((await request(room + 'chat')).data.chat.length, 5)
 })
 
-test('chat fan-out, abuse 422 and rolling quota',async t=>{
-  const {request,socket,close}=await fixture()
-  t.after(close)
-  const {token}=(await request('auth/signup',fan)).data
-  const ws=socket(1)
-  await once(ws,'open')
-  const first=once(ws,'message')
-  const post=()=>request(room+'chat',{text:'What a match!'},token)
-  for(let i=0;i<5;i++) assert.equal((await post()).status,201)
-  assert.equal(JSON.parse((await first)[0].toString()).type,'chat')
-  assert.equal((await post()).status,429)
-  const other=(await request('auth/signup',{...fan,email:'other@example.test'})).data.token
-  assert.equal((await request(room+'chat',{text:'you idiot'},other)).status,422)
-  assert.equal((await request(room+'chat')).data.chat.length,5)
+test(
+  'replay across batches continues into live deliveries and matches REST',
+  { timeout: 30000 },
+  async (t) => {
+    const { socket, tick, request, close } = await fixture()
+    t.after(close)
+    for (let i = 0; i < 300; i++) await tick(1)
+    const values: number[] = []
+    const ws = socket(4)
+    const done = new Promise<void>((resolve) =>
+      ws.on('message', (raw) => {
+        const event = JSON.parse(raw.toString())
+        if (event.type === 'ball') values.push(event.seq)
+        if (event.seq === 302) resolve()
+      }),
+    )
+    await once(ws, 'open')
+    await tick(4)
+    await done
+    assert.deepEqual(
+      values,
+      (await request(room + 'balls?since=4')).data.balls.map((b: Ball) => b.seq),
+    )
+    assert.deepEqual(
+      values,
+      Array.from({ length: 298 }, (_, i) => i + 5),
+    )
+    assert.equal((await request(room + 'snapshot')).data.summaries[0].highlights.length, 3)
+    assert.match(
+      (await request(room + 'ask', { question: 'Who is the top scorer?' })).data.answer,
+      /runs/,
+    )
+  },
+)
+
+test('restart preserves scores, picks and accounts', async () => {
+  const url = await cluster.fresh()
+  const db = new Store(url)
+  await db.migrate()
+  const user = await register(db, fan)
+  await db.append(4)
+  await db.predict(user.id, { innings: 1, over: 2, bucket: '0-5' })
+  await db.close()
+  const reopen = new Store(url)
+  try {
+    assert.equal((await reopen.append(2))!.score.runs, 6)
+    assert.equal((await reopen.picks(user.id))[0].bucket, '0-5')
+  } finally {
+    await reopen.close()
+  }
 })
 
-test('replay across batches continues into live deliveries and matches REST', {timeout:10000}, async t=>{
-  const {socket,tick,request,close}=await fixture()
-  t.after(close)
-  for(let i=0;i<300;i++) tick(1)
-  const values:number[]=[]
-  const ws=socket(4)
-  const done=new Promise<void>(resolve=>ws.on('message',raw=>{
-    const event=JSON.parse(raw.toString())
-    if(event.type==='ball') values.push(event.seq)
-    if(event.seq===302) resolve()
-  }))
-  await once(ws,'open')
-  tick(4)
-  await done
-  assert.deepEqual(values,(await request(room+'balls?since=4')).data.balls.map((b:Ball)=>b.seq))
-  assert.deepEqual(values,Array.from({length:298},(_,i)=>i+5))
-  assert.equal((await request(room+'snapshot')).data.summaries[0].highlights.length,3)
-  assert.match((await request(room+'ask',{question:'Who is the top scorer?'})).data.answer,/runs/)
+test('two producers share the same PostgreSQL lock and only one wins a due tick', async () => {
+  const url = await cluster.fresh()
+  const a = new Store(url),
+    b = new Store(url)
+  try {
+    await Promise.all([a.migrate(), b.migrate()])
+    const writes = await Promise.all([a.append(1, 2400), b.append(2, 2400)])
+    assert.equal(writes.filter(Boolean).length, 1)
+    assert.equal((await b.current()).seq, 1)
+  } finally {
+    await Promise.all([a.close(), b.close()])
+  }
 })
 
-test('restart preserves scores, picks and accounts',()=>{
-  const folder=mkdtempSync(join(tmpdir(),'krikbuzz-test-'))
-  const file=join(folder,'test.sqlite')
-  const db=new Store(file)
-  db.run("INSERT INTO users VALUES (1,'Test','test@example.test','unused','fan')")
-  db.append(4)
-  db.predict(1,{innings:1,over:2,bucket:'0-5'})
-  db.db.close()
-  const reopen=new Store(file)
-  assert.equal(reopen.append(2)!.score.runs,6)
-  assert.equal(reopen.picks(1)[0].bucket,'0-5')
-  reopen.db.close()
-  rmSync(folder,{recursive:true})
-})
-
-test('constrained AI accepts only supported facts, indices and moderation verdicts',async()=>{
-  const b=delivery(undefined,6)
-  const bad=async()=>'They scored 999!'
-  assert.equal(await commentary(b,bad),undefined)
-  assert.match((await commentary(b,async()=>'2,0'))!,/six/i)
-  assert.match((await ask('Who is the top scorer?',[b],bad)).answer,/6 runs/)
-  assert.match((await ask('Who will win tomorrow?',[b],async()=>'score')).answer,/can’t/)
-  assert.match((await ask('How many runs are needed?',[b],local)).answer,/can’t/)
-  assert.equal((await ask('name the leading batter',[b],async()=>'top')).source,'ai')
-  assert.equal((await summarize([b],async()=>'0,2')).highlights.length,3)
-  assert.equal((await summarize([b],async()=>'1,1')).source,'local')
-  await assert.rejects(moderate('abusive phrase',async()=>'BLOCK'),{status:422})
+test('constrained AI accepts only supported facts, indices and moderation verdicts', async () => {
+  const b = delivery(undefined, 6)
+  const bad = async () => 'They scored 999!'
+  assert.equal(await commentary(b, bad), undefined)
+  assert.match((await commentary(b, async () => '2,0'))!, /six/i)
+  assert.match((await ask('Who is the top scorer?', [b], bad)).answer, /6 runs/)
+  assert.match((await ask('Who will win tomorrow?', [b], async () => 'score')).answer, /can’t/)
+  assert.match((await ask('How many runs are needed?', [b], local)).answer, /can’t/)
+  assert.equal((await ask('name the leading batter', [b], async () => 'top')).source, 'ai')
+  assert.equal((await summarize([b], async () => '0,2')).highlights.length, 3)
+  assert.equal((await summarize([b], async () => '1,1')).source, 'local')
+  await assert.rejects(
+    moderate('abusive phrase', async () => 'BLOCK'),
+    { status: 422 },
+  )
 })

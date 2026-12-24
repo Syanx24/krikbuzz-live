@@ -1,142 +1,208 @@
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
-import { mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
+import pg from 'pg'
+import { drizzle } from 'drizzle-orm/node-postgres'
+import { migrate } from 'drizzle-orm/node-postgres/migrator'
+import { and, asc, desc, eq, gt, lte, isNull, sql, count } from 'drizzle-orm'
 import { delivery } from './simulator.ts'
-import { buckets, nextOver, points, type Ball, type Entry, type Message, type Pick, type Summary, type Outcome } from '../shared/cricket.ts'
+import {
+  nextOver,
+  buckets,
+  points,
+  type Ball,
+  type Pick,
+  type Entry,
+  type Summary,
+  type Message,
+  type Outcome,
+} from '../shared/cricket.ts'
+import { balls, predictions, users, quota, summaries, chat } from './schema.ts'
 
 export class HttpError extends Error {
   status: number
-  constructor(status:number, message:string) {
+  constructor(status: number, message: string) {
     super(message)
     this.status = status
   }
 }
 
-const schema = `
-PRAGMA busy_timeout=3000;
-PRAGMA journal_mode=WAL;
-PRAGMA foreign_keys=ON;
-CREATE TABLE IF NOT EXISTS users(
-  id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE NOT NULL,
-  hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('fan','admin'))
-);
-CREATE TABLE IF NOT EXISTS sessions(
-  digest TEXT PRIMARY KEY, user INTEGER NOT NULL REFERENCES users, expires INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS balls(
-  seq INTEGER PRIMARY KEY, game INTEGER NOT NULL, payload TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS game_history ON balls(game,seq);
-CREATE TABLE IF NOT EXISTS predictions(
-  user INTEGER NOT NULL REFERENCES users, game INTEGER NOT NULL, innings INTEGER NOT NULL,
-  over INTEGER NOT NULL, bucket TEXT NOT NULL, points INTEGER,
-  PRIMARY KEY(user,game,innings,over)
-);
-CREATE INDEX IF NOT EXISTS outstanding ON predictions(game,innings,over) WHERE points IS NULL;
-CREATE TABLE IF NOT EXISTS chat(
-  id INTEGER PRIMARY KEY, user INTEGER NOT NULL REFERENCES users, text TEXT NOT NULL, timestamp INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS quota(user INTEGER NOT NULL, at INTEGER NOT NULL);
-CREATE INDEX IF NOT EXISTS expiry ON quota(at);
-CREATE TABLE IF NOT EXISTS summaries(
-  game INTEGER NOT NULL, innings INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(game,innings)
-);
-CREATE TABLE IF NOT EXISTS push(endpoint TEXT PRIMARY KEY, subscription TEXT NOT NULL);
-`
+function database(connectionString: string) {
+  const pool = new pg.Pool({
+    connectionString,
+    max: 10,
+    connectionTimeoutMillis: 5000,
+    statement_timeout: 8000,
+  })
+  pool.on('error', () => console.error('Idle PostgreSQL connection lost'))
+  return drizzle(pool)
+}
+type Database = ReturnType<typeof database>
+async function latest(db: Database | Parameters<Parameters<Database['transaction']>[0]>[0]) {
+  return (await db.select().from(balls).orderBy(desc(balls.seq)).limit(1))[0]?.payload as
+    Ball | undefined
+}
 
-// All tables belong to the only supported room, demo. Routes reject unknown IDs.
+// The simulator and predictions serialize on the same logical match, including across gateways.
+const matchLock = sql`select pg_advisory_xact_lock(7201, 1)`
+
 export class Store {
-  db: DatabaseSync
-  constructor(path:string) {
-    if (path !== ':memory:') mkdirSync(dirname(path), {recursive:true})
-    this.db = new DatabaseSync(path)
-    this.db.exec(schema)
+  db: Database
+  constructor(url: string) {
+    this.db = database(url)
   }
-  one<T>(sql:string,...params:SQLInputValue[]) {
-    return this.db.prepare(sql).get(...params) as T | undefined
-  }
-  all<T>(sql:string,...params:SQLInputValue[]) {
-    return this.db.prepare(sql).all(...params) as T[]
-  }
-  run(sql:string,...params:SQLInputValue[]) {
-    return this.db.prepare(sql).run(...params)
-  }
-  atomic<T>(work:()=>T):T {
-    this.db.exec('BEGIN IMMEDIATE')
+  async migrate() {
+    const client = await this.db.$client.connect()
     try {
-      const result = work()
-      this.db.exec('COMMIT')
-      return result
-    } catch (error) {
-      this.db.exec('ROLLBACK')
-      throw error
+      await client.query('select pg_advisory_lock(7201, 0)')
+      await migrate(drizzle(client), { migrationsFolder: './drizzle' })
+    } finally {
+      try {
+        await client.query('select pg_advisory_unlock(7201, 0)')
+      } finally {
+        client.release(true)
+      }
     }
   }
-  last():Ball | undefined {
-    const row = this.one<{payload:string}>('SELECT payload FROM balls ORDER BY seq DESC LIMIT 1')
-    return row && JSON.parse(row.payload)
+  close() {
+    return this.db.$client.end()
   }
-  since(seq:number, through:number, limit=128) {
-    return this.all<{payload:string}>('SELECT payload FROM balls WHERE seq>? AND seq<=? ORDER BY seq LIMIT ?',seq,through,limit)
+  last() {
+    return latest(this.db)
   }
-  game(game:number):Ball[] {
-    return this.all<{payload:string}>('SELECT payload FROM balls WHERE game=? ORDER BY seq',game).map(r=>JSON.parse(r.payload))
+  async current() {
+    const last = await this.last()
+    if (!last) throw new HttpError(503, 'The match is starting.')
+    return last
   }
-  append(outcome?:Outcome, interval=0) {
-    return this.atomic(()=>{
-      const previous = this.last()
-      if (previous && Date.now()-previous.timestamp < interval) return
-      const b = delivery(previous,outcome)
-      this.run('INSERT INTO balls VALUES(?,?,?)', b.seq,b.game,JSON.stringify(b))
+  async since(seq: number, through: number, limit = 128) {
+    const rows = await this.db
+      .select()
+      .from(balls)
+      .where(and(gt(balls.seq, seq), lte(balls.seq, through)))
+      .orderBy(asc(balls.seq))
+      .limit(limit)
+    return rows.map((r) => r.payload)
+  }
+  async game(game: number) {
+    return (await this.db.select().from(balls).where(eq(balls.game, game)).orderBy(asc(balls.seq))).map(
+      (r) => r.payload,
+    )
+  }
+  async append(outcome?: Outcome, interval = 0) {
+    return this.db.transaction(async (tx) => {
+      await tx.execute(matchLock)
+      const previous = await latest(tx)
+      if (previous && Date.now() - previous.timestamp < interval) return
+      const b = delivery(previous, outcome)
+      await tx.insert(balls).values({ seq: b.seq, game: b.game, payload: b })
       if (b.endOver) {
-        for (const bucket of buckets) {
-          this.run(`UPDATE predictions SET points=?
-            WHERE game=? AND innings=? AND over=? AND bucket=? AND points IS NULL`,
-            points(bucket,b.overRuns),b.game,b.innings,b.over,bucket)
-        }
+        const where = and(
+          eq(predictions.game, b.game),
+          eq(predictions.innings, b.innings),
+          isNull(predictions.points),
+        )
+        await tx
+          .update(predictions)
+          .set({
+            points: sql`case ${predictions.bucket}
+          when '0-5' then ${points('0-5', b.overRuns)}::integer
+          when '6-10' then ${points('6-10', b.overRuns)}::integer
+          else ${points('11+', b.overRuns)}::integer end`,
+          })
+          .where(and(where, eq(predictions.over, b.over)))
+        if (b.endInnings) await tx.delete(predictions).where(where)
       }
-      // A chase or all-out can end before an already predicted over.
-      if (b.endInnings) this.run('DELETE FROM predictions WHERE game=? AND innings=? AND points IS NULL',b.game,b.innings)
       return b
     })
   }
-  predict(user:number,p:Partial<Pick>) {
-    return this.atomic(()=>{
-      const last = this.last()!
-      const {game,innings,over} = nextOver(last)
-      if (!p.bucket || !buckets.includes(p.bucket) || !Number.isInteger(p.innings) || !Number.isInteger(p.over))
-        throw new HttpError(400,'Choose a valid innings, over and run range.')
-      if (p.innings!==innings || p.over!==over || (p.game!==undefined && p.game!==game))
-        throw new HttpError(409,'That over is locked. Pick the next open over.')
-      const inserted = this.run('INSERT OR IGNORE INTO predictions VALUES (?,?,?,?,?,NULL)',user,game,innings,over,p.bucket)
-      if (!inserted.changes) throw new HttpError(409,'You already predicted this over.')
-      return {game,innings,over,bucket:p.bucket,points:null}
+  async setCommentary(b: Ball, line: string) {
+    await this.db
+      .update(balls)
+      .set({ payload: { ...b, commentary: line, source: 'ai' } })
+      .where(eq(balls.seq, b.seq))
+  }
+  predict(user: number, p: Partial<Pick>) {
+    return this.db.transaction(async (tx) => {
+      await tx.execute(matchLock)
+      const last = (await latest(tx))!
+      const { game, innings, over } = nextOver(last)
+      if (
+        !p.bucket ||
+        !buckets.includes(p.bucket) ||
+        !Number.isInteger(p.innings) ||
+        !Number.isInteger(p.over)
+      )
+        throw new HttpError(400, 'Choose a valid innings, over and run range.')
+      if (p.innings !== innings || p.over !== over || (p.game !== undefined && p.game !== game))
+        throw new HttpError(409, 'That over is locked. Pick the next open over.')
+      const pick = { game, innings, over, bucket: p.bucket, points: null }
+      const saved = await tx
+        .insert(predictions)
+        .values({ ...pick, user })
+        .onConflictDoNothing()
+        .returning()
+      if (!saved.length) throw new HttpError(409, 'You already predicted this over.')
+      return pick
     })
   }
-  picks(user:number) {
-    return this.all<Pick>('SELECT game,innings,over,bucket,points FROM predictions WHERE user=? ORDER BY game DESC,innings DESC,over DESC LIMIT 5',user)
+  async picks(user: number): Promise<Pick[]> {
+    const p = predictions
+    return this.db
+      .select({ game: p.game, innings: p.innings, over: p.over, bucket: p.bucket, points: p.points })
+      .from(p)
+      .where(eq(p.user, user))
+      .orderBy(desc(p.game), desc(p.innings), desc(p.over))
+      .limit(5)
   }
-  leaderboard() {
-    return this.all<Entry>(`SELECT u.id,u.name,SUM(p.points) AS points, COUNT(*) AS played,
-      SUM(p.points=10) AS exact FROM predictions p JOIN users u ON p.user=u.id
-      WHERE p.points IS NOT NULL GROUP BY u.id ORDER BY points DESC,exact DESC,u.id LIMIT 100`)
+  async leaderboard(): Promise<Entry[]> {
+    const total = sql<number>`sum(${predictions.points})::int`
+    const exact = sql<number>`count(*) filter (where ${predictions.points}=10)::int`
+    return this.db
+      .select({ id: users.id, name: users.name, points: total, played: count(), exact })
+      .from(predictions)
+      .innerJoin(users, eq(users.id, predictions.user))
+      .where(sql`${predictions.points} is not null`)
+      .groupBy(users.id)
+      .orderBy(desc(total), desc(exact), asc(users.id))
+      .limit(100)
   }
-  reserve(user:number,now=Date.now()) {
-    this.atomic(()=>{
-      this.run('DELETE FROM quota WHERE at<=?',now-10000)
-      if (this.one<{n:number}>('SELECT count(*) AS n FROM quota WHERE user=?',user)!.n>=5)
-        throw new HttpError(429,'Five messages per 10 seconds. Try again shortly.')
-      this.run('INSERT INTO quota VALUES (?,?)',user,now)
+  async reserve(user: number) {
+    await this.db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(7202,${user}::int)`)
+      const now = Date.now()
+      await tx.delete(quota).where(lte(quota.at, now - 10000))
+      const [row] = await tx.select({ n: count() }).from(quota).where(eq(quota.user, user))
+      if (row.n >= 5) throw new HttpError(429, 'Five messages per 10 seconds. Try again shortly.')
+      await tx.insert(quota).values({ user, at: now })
     })
   }
-  chats() {
-    return this.all<Message>(`SELECT 'chat' AS type,c.id,u.name,c.text,c.timestamp FROM chat c
-      JOIN users u ON c.user=u.id ORDER BY c.id DESC LIMIT 60`).reverse()
+  async insertChat(user: number, text: string, timestamp: number) {
+    const [message] = await this.db
+      .insert(chat)
+      .values({ user, text, timestamp })
+      .returning({ id: chat.id })
+    return message.id
   }
-  summary(s:Summary) {
-    this.run('INSERT OR REPLACE INTO summaries VALUES(?,?,?)',s.game,s.innings,JSON.stringify(s))
+  async chats(): Promise<Message[]> {
+    const rows = await this.db
+      .select({ id: chat.id, name: users.name, text: chat.text, timestamp: chat.timestamp })
+      .from(chat)
+      .innerJoin(users, eq(users.id, chat.user))
+      .orderBy(desc(chat.id))
+      .limit(60)
+    return rows.reverse().map((row) => ({ ...row, type: 'chat' }))
   }
-  summaries() {
-    return this.all<{payload:string}>('SELECT payload FROM summaries ORDER BY game DESC, innings DESC LIMIT 2').map(r=>JSON.parse(r.payload) as Summary)
+  async summary(s: Summary) {
+    await this.db
+      .insert(summaries)
+      .values({ game: s.game, innings: s.innings, payload: s })
+      .onConflictDoUpdate({ target: [summaries.game, summaries.innings], set: { payload: s } })
+  }
+  async summaries() {
+    return (
+      await this.db
+        .select()
+        .from(summaries)
+        .orderBy(desc(summaries.game), desc(summaries.innings))
+        .limit(2)
+    ).map((r) => r.payload)
   }
 }
