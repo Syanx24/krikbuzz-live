@@ -45,6 +45,14 @@ export const balls = pgTable(
   },
   (t) => [index('game_history').on(t.game, t.seq)],
 )
+// One lossless, compressed JSON array per archived game. Keep the original
+// integer range indexed so a fan can replay from inside any old innings.
+export const archives = pgTable('ball_archives', {
+  game: integer('game').primaryKey(),
+  first: integer('first_seq').notNull(),
+  last: integer('last_seq').notNull().unique(),
+  payload: text('gzip_base64').notNull(),
+})
 export const predictions = pgTable(
   'predictions',
   {

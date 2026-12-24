@@ -8,6 +8,13 @@
       "when": 1798100318510,
       "tag": "0000_match-centre",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798102087095,
+      "tag": "0001_compressed-history",
+      "breakpoints": true
     }
   ]
 }

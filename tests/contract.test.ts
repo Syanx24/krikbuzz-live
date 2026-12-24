@@ -7,7 +7,7 @@ import { WebSocket } from 'ws'
 import { createApp } from '../server/app.ts'
 import { Store } from '../server/store.ts'
 import { delivery } from '../server/simulator.ts'
-import { ask, commentary, moderate, summarize } from '../server/ai.ts'
+import { ask, commentary, moderate, summarize, type Complete } from '../server/ai.ts'
 import type { Ball } from '../shared/cricket.ts'
 
 let cluster: Awaited<ReturnType<typeof postgres>>
@@ -18,11 +18,11 @@ after(async () => {
   await cluster?.stop()
 })
 const local = async () => undefined
-async function fixture() {
+async function fixture(model: Complete = local) {
   const service = await createApp({
     url: await cluster.fresh(),
     simulate: false,
-    model: local,
+    model,
     admin: { email: 'admin@example.test', password: 'test-only-admin' },
   })
   service.server.listen(0, '127.0.0.1')
@@ -78,6 +78,13 @@ test(
     const { token } = (await request('auth/signup', fan)).data
     const pick = { innings: 1, over: 2, bucket: '6-10' }
     const make = () => request(room + 'predictions', pick, token)
+    const adjacent = (
+      await request('auth/signup', { ...fan, name: 'Meera', email: 'adjacent@example.test' })
+    ).data
+    assert.equal(
+      (await request(room + 'predictions', { ...pick, bucket: '11+' }, adjacent.token)).status,
+      201,
+    )
     assert.equal((await request(room + 'predictions', { ...pick, bucket: '9' }, token)).status, 400)
     assert.deepEqual((await Promise.all([make(), make()])).map((r) => r.status).sort(), [201, 409])
     while (!(await db.current()).endOver) await tick(0)
@@ -93,8 +100,20 @@ test(
     await once(ws, 'open')
     for (let i = 0; i < 6; i++) await tick(1)
     assert.equal(await board, 10)
+    const rows = (await request(room + 'leaderboard')).data.leaderboard
+    assert.deepEqual(
+      rows.map((x: { points: number }) => x.points),
+      [10, 3],
+    )
+    assert.equal(
+      (await request(room + 'predictions', { innings: 1, over: 3, bucket: '11+' }, adjacent.token))
+        .status,
+      201,
+    )
     for (let i = 0; i < 6; i++) await tick(0)
     assert.equal((await request(room + 'leaderboard')).data.leaderboard[0].points, 10)
+    const misses = await request(room + 'predictions', undefined, adjacent.token)
+    assert.equal(misses.data.predictions[0].points, 0)
   },
 )
 
@@ -149,6 +168,36 @@ test(
   },
 )
 
+test(
+  'lossless archive keeps REST and socket replay contiguous across games',
+  { timeout: 60000 },
+  async (t) => {
+    const { db, request, close, socket } = await fixture()
+    t.after(close)
+    for (let i = 0; i < 42; i++) await db.append('W')
+    const head = await db.current()
+    assert(head.game >= 3)
+    const old = (await request(room + 'balls?since=2')).data.balls
+    const before = await db.game(1)
+    await db.archiveCompletedGame(1)
+    assert.deepEqual(await db.game(1), before)
+    assert.deepEqual((await request(room + 'balls?since=2')).data.balls, old)
+    const ids: number[] = []
+    const ws = socket(2)
+    await new Promise<void>((resolve) =>
+      ws.on('message', (raw) => {
+        const msg = JSON.parse(raw.toString())
+        if (msg.type === 'ball') ids.push(msg.seq)
+        if (msg.seq === head.seq) resolve()
+      }),
+    )
+    assert.deepEqual(
+      ids,
+      old.map((b: Ball) => b.seq),
+    )
+  },
+)
+
 test('restart preserves scores, picks and accounts', async () => {
   const url = await cluster.fresh()
   const db = new Store(url)
@@ -179,6 +228,47 @@ test('two producers share the same PostgreSQL lock and only one wins a due tick'
     await Promise.all([a.close(), b.close()])
   }
 })
+
+test(
+  'slow commentary never delays a delivery; a later patch updates only its own row',
+  { timeout: 30000 },
+  async (t) => {
+    let release!: (line: string) => void
+    const delayed = new Promise<string>((resolve) => {
+      release = resolve
+    })
+    const { db, request, socket, tick, close } = await fixture(async (_instruction, _data, task) => {
+      if (task === 'moderation') return 'BLOCK'
+      if (task === 'commentary') return delayed
+    })
+    t.after(async () => {
+      release('2,0')
+      await close()
+    })
+    const ws = socket(1)
+    await once(ws, 'open')
+    const first = once(ws, 'message', { signal: AbortSignal.timeout(1500) })
+    await tick(6)
+    const ball = JSON.parse((await first)[0].toString())
+    assert.equal(ball.type, 'ball')
+    assert.equal(ball.seq, 2)
+    assert.equal(ball.source, 'local')
+    const patch = new Promise<void>((resolve) =>
+      ws.on('message', (raw) => {
+        const event = JSON.parse(raw.toString())
+        if (event.type === 'commentary' && event.seq === 2) resolve()
+      }),
+    )
+    release('2,0')
+    await patch
+    assert.equal((await db.current()).source, 'ai')
+    assert.match((await db.current()).commentary, /six/i)
+    const { token } = (await request('auth/signup', fan)).data
+    const blocked = await request(room + 'chat', { text: 'Message requiring a model decision' }, token)
+    assert.equal(blocked.status, 422)
+    assert.deepEqual(await db.chats(), [])
+  },
+)
 
 test('constrained AI accepts only supported facts, indices and moderation verdicts', async () => {
   const b = delivery(undefined, 6)

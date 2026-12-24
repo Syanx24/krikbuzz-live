@@ -66,11 +66,13 @@ export async function hub(server: Server, db: Store, url?: string) {
   }
   if (url) {
     const { createClient } = await import('redis')
-    const pub = createClient({ url, disableOfflineQueue: true })
+    const pub = createClient({ url, disableOfflineQueue: true, socket: { connectTimeout: 3500 } })
     const sub = pub.duplicate()
     for (const client of [pub, sub])
       client.on('error', () => console.warn('Redis connection interrupted'))
-    await Promise.all([pub.connect(), sub.connect()])
+    // An unavailable Redis must not prevent a gateway from serving durable balls.
+    // The client retries in the background, restoring Pub/Sub when it connects.
+    const connecting = Promise.all([pub.connect(), sub.connect()])
     const channel = (process.env.REDIS_PREFIX || 'krikbuzz') + ':demo'
     cachedBoard = async (seq) => {
       const key = channel + ':board:' + seq
@@ -80,16 +82,29 @@ export async function hub(server: Server, db: Store, url?: string) {
       await pub.setEx(key, 10, JSON.stringify(entries)).catch(() => {})
       return entries
     }
-    await sub.subscribe(channel, (raw) => {
-      const msg = JSON.parse(raw)
-      if (msg.origin !== origin) receive(msg.data)
-    })
+    const subscription = connecting
+      .then(async () => {
+        if (!sub.isOpen) return
+        await sub.subscribe(channel, (raw) => {
+          const msg = JSON.parse(raw)
+          if (msg.origin !== origin) receive(msg.data)
+        })
+      })
+      .catch(() => console.warn('Redis relay unavailable. Using the PostgreSQL delivery log.'))
+    let timeout: ReturnType<typeof setTimeout>
+    await Promise.race([
+      subscription,
+      new Promise<void>((resolve) => {
+        timeout = setTimeout(resolve, 4000)
+      }),
+    ])
+    clearTimeout(timeout!)
     relay = (data) => {
       void pub.publish(channel, JSON.stringify({ origin, data })).catch(() => {})
     }
     stopRedis = () => {
-      pub.destroy()
-      sub.destroy()
+      if (pub.isOpen) pub.destroy()
+      if (sub.isOpen) sub.destroy()
     }
   }
   server.on('upgrade', async (req, socket, head) => {

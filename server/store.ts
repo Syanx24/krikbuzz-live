@@ -1,4 +1,6 @@
 import pg from 'pg'
+import { gzip, gunzip } from 'node:zlib'
+import { promisify } from 'node:util'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import { and, asc, desc, eq, gt, lte, isNull, sql, count } from 'drizzle-orm'
@@ -14,7 +16,12 @@ import {
   type Message,
   type Outcome,
 } from '../shared/cricket.ts'
-import { balls, predictions, users, quota, summaries, chat } from './schema.ts'
+import { balls, archives, predictions, users, quota, summaries, chat } from './schema.ts'
+
+async function unpack(encoded: string): Promise<Ball[]> {
+  const data = await promisify(gunzip)(Buffer.from(encoded, 'base64'))
+  return JSON.parse(data.toString('utf8'))
+}
 
 export class HttpError extends Error {
   status: number
@@ -79,12 +86,48 @@ export class Store {
       .where(and(gt(balls.seq, seq), lte(balls.seq, through)))
       .orderBy(asc(balls.seq))
       .limit(limit)
-    return rows.map((r) => r.payload)
+    if (seq >= through || rows[0]?.seq === seq + 1) return rows.map((r) => r.payload)
+    const [archive] = await this.db
+      .select()
+      .from(archives)
+      .where(and(gt(archives.last, seq), lte(archives.first, seq + 1)))
+      .limit(1)
+    if (!archive) throw new Error('Missing sequence in stored history')
+    return (await unpack(archive.payload)).filter((b) => b.seq > seq && b.seq <= through).slice(0, limit)
   }
   async game(game: number) {
-    return (await this.db.select().from(balls).where(eq(balls.game, game)).orderBy(asc(balls.seq))).map(
-      (r) => r.payload,
-    )
+    const rows = await this.db.select().from(balls).where(eq(balls.game, game)).orderBy(asc(balls.seq))
+    if (rows.length) return rows.map((r) => r.payload)
+    const [archive] = await this.db.select().from(archives).where(eq(archives.game, game))
+    return archive ? unpack(archive.payload) : []
+  }
+  // Never compact an active game or the immediately preceding game. Archive
+  // and row removal commit together so concurrent readers always have a source.
+  async archiveCompletedGame(game: number) {
+    if (game < 1) return
+    await this.db.transaction(async (tx) => {
+      const current = await latest(tx)
+      if (!current || current.game < game + 2) return
+      const rows = await tx
+        .select()
+        .from(balls)
+        .where(eq(balls.game, game))
+        .orderBy(asc(balls.seq))
+        .for('update')
+      const last = rows.at(-1)?.payload
+      if (!last?.endInnings || last.innings !== 2) return
+      const first = rows[0].seq
+      if (!rows.every((r, i) => r.seq === first + i && r.payload.seq === r.seq))
+        throw Error('Incomplete archive')
+      const raw = JSON.stringify(rows.map((r) => r.payload))
+      const payload = (await promisify(gzip)(raw)).toString('base64')
+      const [saved] = await tx
+        .insert(archives)
+        .values({ game, first, last: last.seq, payload })
+        .returning()
+      if (JSON.stringify(await unpack(saved.payload)) !== raw) throw Error('Archive verification failed')
+      await tx.delete(balls).where(eq(balls.game, game))
+    })
   }
   async append(outcome?: Outcome, interval = 0) {
     return this.db.transaction(async (tx) => {

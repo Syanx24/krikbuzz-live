@@ -55,6 +55,8 @@ export async function createApp(options: Options) {
     const b = await db.append(outcome, interval)
     if (!b) return
     send(b)
+    if (b.endInnings && b.innings === 2 && process.env.ARCHIVE_GAMES === 'true')
+      defer(db.archiveCompletedGame(b.game - 2))
     if (b.endOver)
       defer(events.leaderboard(b.seq).then((leaderboard) => send({ type: 'leaderboard', leaderboard })))
     defer(
@@ -274,16 +276,14 @@ export async function createApp(options: Options) {
             ? err.status
             : 500
       if (code === 500) console.error('Request failed', err.name)
-      res
-        .status(code)
-        .json({
-          error:
-            err instanceof HttpError
-              ? err.message
-              : code === 500
-                ? 'Server error. Please retry.'
-                : 'Invalid request body.',
-        })
+      res.status(code).json({
+        error:
+          err instanceof HttpError
+            ? err.message
+            : code === 500
+              ? 'Server error. Please retry.'
+              : 'Invalid request body.',
+      })
     },
   )
   return {
