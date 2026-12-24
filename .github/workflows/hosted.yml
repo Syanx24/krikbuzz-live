@@ -1,0 +1,28 @@
+name: Hosted match check
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/hosted.yml]
+permissions:
+  contents: read
+jobs:
+  hosted:
+    if: github.repository == 'Syanx24/krikbuzz-live'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      ORIGIN: https://web-production-75800154.up.railway.app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Check clock and public health
+        run: |
+          timedatectl show --property=NTPSynchronized
+          curl --fail --silent --show-error "$ORIGIN/api/health"
+      - name: Measure 50 public sockets and ordered recovery
+        run: npm run load -- "$ORIGIN" 50 12
