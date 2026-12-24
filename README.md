@@ -1,0 +1,76 @@
+# Krikbuzz Live
+
+A mobile match centre for a continuous, **simulated** India vs Australia T20. Watch without an account, inspect the scorecard and ask a question. Sign in for over predictions and fan chat.
+
+## Run locally
+
+Use Node 24.16 or later in the 24.x series, npm and a supported non-root Windows, macOS or Linux account. Chrome is used for browser tests. Start in the directory containing package.json.
+
+```sh
+npm ci
+npm run build
+npm run local
+```
+
+Open [the local app](http://127.0.0.1:3000). The first run initializes a real PostgreSQL cluster on loopback port 55432 under ignored `data/`. Stop with Ctrl+C. Only run one local cluster at a time. This mode always uses the private local database. The browser update stream works without configuring hosted services.
+
+For Vite development use `npm run dev`. It uses DATABASE_URL when set and otherwise starts the same local cluster. Restart for server changes. To run a built release with managed PostgreSQL use `npm start`. Schema migrations run at startup.
+
+### Test logins
+
+Start with **Sign in → New here? Create account**. Example local test data is `fan@example.test`, `TestFan-2026!`, display name `Test Fan`. Create it on your own local instance, then sign out and sign back in. No public account has been pre-created. On a shared host use a unique address and password. Reading scores, standings and Ask do not require sign-in.
+
+To test admin locally, set ADMIN_EMAIL and a strong ADMIN_PASSWORD **before first startup** for an unused email. Sign in with that account and call the simulate endpoint. The server only creates an admin if the address is unused. Setting a new environment password does not rotate an existing password. Never publish admin credentials. Tests generate isolated accounts and databases.
+
+### Configure services
+
+Copy [.env.example](.env.example) to an ignored `.env` or use your host's secret manager. Only configure the features you want to exercise.
+
+|Setting|Purpose|
+|---|---|
+|DATABASE_URL|Managed PostgreSQL URL with verified TLS, a dedicated schema owner and a direct or session-pooled connection for migrations. Example shape `postgresql://USER:PASSWORD@HOST/DB?sslmode=verify-full`.|
+|REDIS_URL, REDIS_PREFIX|Use a private Redis instance with TLS and a prefix unique to this deployment. All gateways must share the database, prefix and Redis. Without Redis, run a single gateway.|
+|GEMINI_API_KEY, GEMINI_MODEL|Server-only [Gemini API](https://ai.google.dev/gemini-api/docs/text-generation) key. Default model `gemini-3.5-flash-lite`. Check availability and quota in [the model catalogue](https://ai.google.dev/gemini-api/docs/models).|
+|SIMULATOR|Defaults to on. Set false only on a dedicated follower. At least one producer must stay up.|
+|PORT, TRUST_PROXY_HOPS|Port defaults to 3000. Set trusted proxy hops only behind a fixed proxy chain that blocks direct requests.|
+|VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT|Generate keys once with `npx web-push generate-vapid-keys`. Set a real HTTPS contact URL or mailto address. Keep the private key server-side and stable across releases.|
+
+Gemini receives delivery facts, the submitted question or the chat text needed to perform its task. It receives no bearer token or email from the application. Free-form fan input may itself contain personal information. The model chooses from grounded outputs. The score arrives first. Without a key, commentary and highlights use local facts, Ask uses a limited intent matcher and chat uses a basic abuse filter. These fallbacks do not count as live AI validation. When configured moderation is unavailable, chat returns 503 and invites a retry.
+
+### Verification
+
+|Command|What it checks|
+|---|---|
+|`npm run build`|TypeScript and Vite production build.|
+|`npm test`|Scoring, real PostgreSQL migrations and transactions, auth, HTTP contract, WebSocket replay, chat, prediction races, restarts and Gemini SDK against a local test endpoint. Set TEST_REDIS_URL to an isolated Redis server before starting the command to also run the two-gateway test.|
+|`npm run test:browser`|After building, Playwright uses a fresh Chrome context, submits real forms and reloads offline. Set BROWSER_CHANNEL to another installed Playwright channel if needed.|
+|`npm run load:local`|Starts an isolated PostgreSQL database and HTTP server. Tests 50 sockets, six deliveries and a reconnect.|
+|`npm run load -- https://YOUR-HOST 50 12`|Run against your own deployment using synchronized clocks. Requires every measured live receipt below 1000 ms and verifies missed sequence IDs against REST.|
+|`npm run test:gemini`|Opt-in check making four real Gemini calls using synthetic inputs. Uses API quota.|
+|`npm run db:generate`|Generate a reviewed SQL migration after changing server/schema.ts.|
+
+Never point test tools at a service you do not control. Integration tests create their own PostgreSQL databases. Browser traces on failure are ignored by Git.
+
+## Feature status
+
+|Area|Implementation and verification|
+|---|---|
+|M1–M5|Implemented and exercised locally with automated checks, including server-side roles, illegal balls, ordered recovery, 10/3/0 scoring and rolling chat limits. Live host verification pending.|
+|M6 and G2|Four Gemini operations with validated outputs and three highlights per innings. SDK contract tested locally with simulated responses. Genuine provider calls require a key and available quota.|
+|M7|Responsive UI, native dialogs, labelled controls, pause/filter, error and empty states. Automated browser journey passed locally. Physical devices and a screen-reader review remain.|
+|G1|Redis Pub/Sub and expiring standings cache exercised with two independent gateway instances and shared PostgreSQL locally.|
+|Bonus|Offline scorecard reload tested in Chrome. Web Push needs a configured HTTPS origin, permission and actual delivery verification. Voice fills the Ask field on [supported browsers](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) with microphone permission. Typed input remains available.|
+
+## Deployment
+
+Use the included Dockerfile or a long-lived Node web service. Build with `npm ci && npm run build`. Run `npm start`. Put TLS and WebSocket upgrades on the same origin, disable scale-to-zero, keep database and Redis close to the gateways, and mount secrets through the platform. Keep both gateways on the same release. The container uses the managed database and has no local persistence requirements. The Docker image and hosted deployment still need verification.
+
+Check `/api/health` and also sample `/api/matches` for sequence progress. Confirm HTTPS and WSS in an incognito window. Run the load check externally, restart a gateway, inspect replay, and run the real Gemini smoke test. Check provider costs, backup restores, egress, quota and storage. Approximately 35,000 deliveries are produced each day at the normal cadence.
+
+## AI usage log
+
+- OpenAI Codex assisted with requirements analysis, design, implementation, debugging, tests, documentation and the migration to PostgreSQL, Drizzle and Gemini.
+- OpenAI image generation produced the fictional night stadium in public/stadium.webp. The flags and ball logo are vector artwork in the project.
+- Runtime AI is Google Gemini through the server SDK. The model has no SQL access. Tests use controlled replies unless the opt-in live Gemini check is explicitly run.
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the event flow, data model, API and trade-offs.
