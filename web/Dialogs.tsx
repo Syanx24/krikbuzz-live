@@ -14,7 +14,13 @@ export function Dialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
-    ref.current?.showModal()
+    const trigger = document.activeElement
+    const dialog = ref.current!
+    dialog.showModal()
+    return () => {
+      dialog.close()
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true })
+    }
   }, [])
   return (
     <dialog
@@ -190,7 +196,11 @@ export function Ask() {
     }
     fail('')
     setListening(true)
-    input.start()
+    try {
+      input.start()
+    } catch {
+      input.onerror()
+    }
   }
   return (
     <>
@@ -275,7 +285,14 @@ export function Alerts() {
       fail('Web push needs a supported browser and a secure production build.')
       return
     }
-    void Promise.all([api<{ publicKey: string | null }>(room + '/push'), navigator.serviceWorker.ready])
+    let timer: number
+    const timeout = new Promise<never>((_, reject) => {
+      timer = window.setTimeout(() => reject(new Error('Service worker timeout')), 8000)
+    })
+    void Promise.race([
+      Promise.all([api<{ publicKey: string | null }>(room + '/push'), navigator.serviceWorker.ready]),
+      timeout,
+    ])
       .then(async ([status, reg]) => {
         if (!status.publicKey) {
           fail('Wicket notifications are not enabled on this server.')
@@ -284,7 +301,9 @@ export function Alerts() {
         setSub(await reg.pushManager.getSubscription())
         setKey(status.publicKey)
       })
-      .catch(() => fail('Unable to load notification settings.'))
+      .catch(() => fail('Unable to load notification settings. Refresh the page and try again.'))
+      .finally(() => window.clearTimeout(timer))
+    return () => window.clearTimeout(timer)
   }, [])
   async function toggle() {
     setBusy(true)
@@ -306,6 +325,7 @@ export function Alerts() {
   return (
     <>
       <p>Receive a notification when a wicket falls in the demo match, even with this tab closed.</p>
+      {!key && !error && <p role="status">Checking notification settings…</p>}
       {key && (
         <button className="primary full" disabled={busy} onClick={toggle}>
           {sub ? 'Turn off alerts' : 'Enable wicket alerts'}

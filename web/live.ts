@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Ball, Snapshot, Session } from '../shared/cricket.ts'
 
 export const room = '/api/matches/demo'
@@ -45,9 +45,11 @@ export function useLive() {
   }))
   const [status, setStatus] = useState<Connection>('Connecting')
   const [attempt, setAttempt] = useState(0)
+  // A reconnect, a manual retry and an offline reload must resume at the same
+  // cursor. Only a contiguous ball (or the first snapshot) may advance it.
+  const cursor = useRef(feed.balls.at(-1)?.seq ?? 0)
   useEffect(() => {
     let stopped = false,
-      seq = 0,
       tries = 0,
       ws: WebSocket | undefined
     let retry: number | undefined, watchdog: number | undefined
@@ -62,45 +64,55 @@ export function useLive() {
         const snap = await api<Snapshot>(room + '/snapshot')
         if (stopped) return
         const newest = snap.balls.at(-1)!.seq
-        if (!seq || newest < seq) {
-          seq = newest
+        if (!cursor.current || newest < cursor.current) {
+          cursor.current = newest
           setFeed(snap)
         } else {
-          // Keep the last applied ball for ordered socket replay; refresh other panels.
+          // The snapshot sets the replay target, not the position of the fan.
+          // Refresh already-applied commentary without jumping past missed balls.
+          const updates = new Map(snap.balls.map((b) => [b.seq, b]))
           setFeed((old) => ({
             ...snap,
-            balls: old.balls.map((b) => snap.balls.find((x) => x.seq === b.seq) ?? b),
+            balls: old.balls.map((b) => (b.source === 'ai' ? b : (updates.get(b.seq) ?? b))),
           }))
         }
         const socket = new WebSocket(
           (location.protocol === 'https:' ? 'wss://' : 'ws://') +
             location.host +
             '/ws?matchId=demo&since=' +
-            seq,
+            cursor.current,
         )
         ws = socket
+        let replaying = cursor.current < newest
+        let boardChanged = false
+        let summariesChanged = false
+        const isCurrent = () => !stopped && ws === socket && socket.readyState === WebSocket.OPEN
         const resetWatchdog = () => {
           window.clearTimeout(watchdog)
           watchdog = window.setTimeout(() => socket.close(), 9000)
         }
         resetWatchdog()
         socket.onopen = () => {
+          if (!isCurrent()) return
           tries = 0
-          setStatus('Live')
+          setStatus(replaying ? 'Reconnecting' : 'Live')
+          // Close the gap between the initial HTTP read and the WebSocket
+          // upgrade. A later socket event always wins over an in-flight read.
           void api<Snapshot>(room + '/snapshot')
             .then((fresh) => {
-              if (stopped || socket.readyState !== WebSocket.OPEN) return
+              if (!isCurrent()) return
+              const updates = new Map(fresh.balls.map((b) => [b.seq, b]))
+              const keepBoard = boardChanged
+              const keepSummaries = summariesChanged
               setFeed((old) => ({
                 ...old,
                 chat: [
                   ...fresh.chat,
                   ...old.chat.filter((m) => m.id > (fresh.chat.at(-1)?.id ?? 0)),
                 ].slice(-60),
-                leaderboard: fresh.leaderboard,
-                summaries: fresh.summaries,
-                balls: old.balls.map((b) =>
-                  b.source === 'ai' ? b : (fresh.balls.find((x) => x.seq === b.seq) ?? b),
-                ),
+                leaderboard: keepBoard ? old.leaderboard : fresh.leaderboard,
+                summaries: keepSummaries ? old.summaries : fresh.summaries,
+                balls: old.balls.map((b) => (b.source === 'ai' ? b : (updates.get(b.seq) ?? b))),
               }))
             })
             .catch(() => {})
@@ -110,16 +122,20 @@ export function useLive() {
           schedule()
         }
         socket.onmessage = ({ data }) => {
-          if (stopped) return
+          if (!isCurrent()) return
           const e = JSON.parse(data)
           if (e.type === 'ball') {
             resetWatchdog()
-            if (e.seq <= seq) return
-            if (e.seq !== seq + 1) {
+            if (e.seq <= cursor.current) return
+            if (e.seq !== cursor.current + 1) {
               socket.close()
               return
             }
-            seq = e.seq
+            cursor.current = e.seq
+            if (replaying && cursor.current >= newest) {
+              replaying = false
+              setStatus('Live')
+            }
             setFeed((old) => ({
               ...old,
               balls: old.balls.at(-1)?.game === e.game ? [...old.balls, e] : [e],
@@ -137,7 +153,8 @@ export function useLive() {
               ...old,
               chat: [...old.chat.filter((m) => m.id !== e.id), e].slice(-60),
             }))
-          if (e.type === 'summary')
+          if (e.type === 'summary') {
+            summariesChanged = true
             setFeed((old) => ({
               ...old,
               summaries: [
@@ -145,7 +162,11 @@ export function useLive() {
                 ...old.summaries.filter((s) => s.game !== e.game || s.innings !== e.innings),
               ].slice(0, 2),
             }))
-          if (e.type === 'leaderboard') setFeed((old) => ({ ...old, leaderboard: e.leaderboard }))
+          }
+          if (e.type === 'leaderboard') {
+            boardChanged = true
+            setFeed((old) => ({ ...old, leaderboard: e.leaderboard }))
+          }
         }
       } catch {
         schedule()

@@ -72,8 +72,7 @@ function Token({ outcome }: { outcome?: Outcome }) {
 
 function outlook(b: Ball) {
   const { runs, wickets, legalBalls } = b.score
-  if (!b.target)
-    return b.endInnings ? 'Australia need ' + (runs + 1) + ' to win' : 'India elected to bat first'
+  if (!b.target) return b.endInnings ? 'Australia need ' + (runs + 1) + ' to win' : 'India batting first'
   const remaining = b.target - runs
   if (remaining <= 0) return 'Australia win by ' + (10 - wickets) + ' wickets'
   if (b.endInnings) return remaining === 1 ? 'Match tied' : 'India win by ' + (remaining - 1) + ' runs'
