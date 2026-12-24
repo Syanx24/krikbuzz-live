@@ -480,7 +480,7 @@ export function MatchFeed({ feed, full, liveSeq }: { feed: Snapshot; full: boole
                 <p>
                   {b.commentary}
                   {b.source === 'ai' ? (
-                    <Sparkles aria-label="Krikbuzz Ai commentary" size={13} />
+                    <Sparkles aria-label="AI commentary by Ask the match" size={13} />
                   ) : (
                     <span className="sr-only"> Scorecard commentary</span>
                   )}

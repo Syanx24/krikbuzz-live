@@ -1161,7 +1161,7 @@ dialog::backdrop {
 .modal > p {
   margin-bottom: 18px;
 }
-.modal[data-sheet='Krikbuzz Ai'] {
+.modal[data-sheet='Ask the match'] {
   background: #e5dffd;
 }
 .modal[data-sheet='Leaderboard'] {

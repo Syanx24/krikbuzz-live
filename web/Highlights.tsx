@@ -153,7 +153,7 @@ function Completed({ record }: { record: MatchRecord }) {
               {ai && (
                 <small className="recapSource">
                   <Sparkles size={14} aria-hidden />
-                  Krikbuzz Ai recap
+                  AI recap by Ask the match
                 </small>
               )}
             </section>

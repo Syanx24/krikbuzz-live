@@ -199,7 +199,7 @@ export function Ask({ online }: { online: boolean }) {
           ref={thread}
           className="aiThread"
           role="region"
-          aria-label="Krikbuzz Ai conversation"
+          aria-label="Ask the match conversation"
           tabIndex={0}
         >
           {[...previous, ...(busy || result ? [{ id: turnId, question: asked, result }] : [])].map(
@@ -231,7 +231,7 @@ export function Ask({ online }: { online: boolean }) {
                       <small>
                         {reply.source === 'ai' ? (
                           <>
-                            <Sparkles size={13} aria-hidden /> Krikbuzz Ai
+                            <Sparkles size={13} aria-hidden /> Ask the match
                           </>
                         ) : (
                           'Scorecard lookup'

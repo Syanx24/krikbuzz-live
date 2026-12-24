@@ -2,7 +2,7 @@
 
 [Open the live match](https://web-production-75800154.up.railway.app) · [Health check](https://web-production-75800154.up.railway.app/api/health) · [Hosted WebSocket test](https://github.com/Syanx24/krikbuzz-live/actions/runs/51641893974)
 
-A mobile match centre for a continuous **historical replay** of India vs Pakistan at Melbourne Cricket Ground on 23 October 2022. Watch without an account, inspect the scorecard and ask a question. Sign in for over predictions and fan chat. On mobile, switch between Commentary and Chat under the live score. On wider screens, chat sits beside commentary. **Krikbuzz Ai** opens the match Q&A.
+A mobile match centre for a continuous **historical replay** of India vs Pakistan at Melbourne Cricket Ground on 23 October 2022. Watch without an account, inspect the scorecard and ask a question. Sign in for over predictions and fan chat. On mobile, switch between Commentary and Chat under the live score. On wider screens, chat sits beside commentary. **Ask the match** opens the match Q&A.
 
 ## The demo match
 

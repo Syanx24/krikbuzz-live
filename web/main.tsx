@@ -26,7 +26,7 @@ import './styles.css'
 import './centre.css'
 import './highlights.css'
 
-type Modal = 'Leaderboard' | 'Krikbuzz Ai' | 'Wicket alerts' | 'Account'
+type Modal = 'Leaderboard' | 'Ask the match' | 'Wicket alerts' | 'Account'
 
 const sections = [
   'Info',
@@ -153,7 +153,7 @@ function App() {
     history.replaceState(null, '', '#' + next.toLowerCase().replace(' ', '-'))
   }
   const active =
-    modal === 'Leaderboard' || modal === 'Krikbuzz Ai' ? modal : chatActive ? 'Chat' : 'Match centre'
+    modal === 'Leaderboard' || modal === 'Ask the match' ? modal : chatActive ? 'Chat' : 'Match centre'
   const last = feed.balls.at(-1)
   const finish = useLastFinish(feed)
   const close = () => open(undefined)
@@ -288,11 +288,11 @@ function App() {
             <button
               aria-haspopup="dialog"
               className="askNav"
-              aria-current={active === 'Krikbuzz Ai' ? 'page' : undefined}
-              onClick={() => open('Krikbuzz Ai')}
+              aria-current={active === 'Ask the match' ? 'page' : undefined}
+              onClick={() => open('Ask the match')}
             >
               <Sparkles />
-              Krikbuzz Ai
+              Ask the match
             </button>
             <a
               className="chatLink"
@@ -395,12 +395,12 @@ function App() {
                   <aside className="pulseRail">
                     <button
                       className="askShortcut panel"
-                      aria-label="Open Krikbuzz Ai"
+                      aria-label="Open Ask the match"
                       aria-haspopup="dialog"
-                      onClick={() => open('Krikbuzz Ai')}
+                      onClick={() => open('Ask the match')}
                     >
                       <Sparkles />
-                      <span>Krikbuzz Ai</span>
+                      <span>Ask the match</span>
                       <ArrowUpRight />
                     </button>
                     {chat}
@@ -469,7 +469,7 @@ function App() {
               retryProfile={() => requestProfile((n) => n + 1)}
               session={session}
             />
-          ) : modal === 'Krikbuzz Ai' ? (
+          ) : modal === 'Ask the match' ? (
             <Ask online={online} />
           ) : modal === 'Wicket alerts' ? (
             <Alerts />

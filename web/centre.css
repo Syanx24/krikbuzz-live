@@ -1969,11 +1969,11 @@ select,
   }
 }
 @media (max-width: 370px) {
-  .modal[data-sheet='Krikbuzz Ai'] .questions {
+  .modal[data-sheet='Ask the match'] .questions {
     display: grid;
     grid-template-columns: 1fr 1fr;
   }
-  .modal[data-sheet='Krikbuzz Ai'] .questions button {
+  .modal[data-sheet='Ask the match'] .questions button {
     font-size: 13px;
     padding: 6px;
     line-height: 1.2;
