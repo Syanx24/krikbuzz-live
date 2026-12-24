@@ -97,6 +97,7 @@ const supported: [keyof ReturnType<typeof facts>, RegExp][] = [
     'top',
     /^(?:top (?:run )?scorer|highest (?:run )?scorer|leading (?:batter|batsman|run scorer)|best batter|(?:has |has scored |scored )?(?:the )?most runs)$/,
   ],
+  ['top', /^(?:has |has scored |scored )(?:the )?highest (?:score|runs)$/],
   [
     'bowler',
     /^(?:best bowler|top bowler|leading wicket taker|(?:has |has taken |took )?(?:the )?most wickets)$/,
@@ -143,21 +144,20 @@ export async function ask(question: string, balls: Ball[], model: Complete) {
       '',
     )
     .replace(/^(?:current|currently) (?=(?:top|leading|highest) )/, '')
-    .replace(/ (?:so far|right now|currently)$/, '')
+    .replace(/ (?:so far|right now|now|currently)$/, '')
     .replace(/ (?:in |of )?(?:this|the current) innings$/, '')
   const current = balls.filter((x) => x.innings === b.innings)
   const data: Record<string, string | undefined> = facts(current)
   const wholeMatch = / (?:in|of) (?:the|this) match$/.test(q)
   const core = wholeMatch ? q.replace(/ (?:in|of) (?:the|this) match$/, '') : q
   let intent: string | undefined = supported.find(([, pattern]) => pattern.test(core))?.[0]
-  if (wholeMatch) {
-    if (intent !== 'top') return refusal
+  if (wholeMatch && intent === 'top') {
     data.top = leaders(
       card(balls).batters.map((p) => ({ name: p.name, value: p.runs })),
       'run',
       'across the match',
     )
-  }
+  } else if (wholeMatch && !/^(?:current |live )?score$/.test(core)) return refusal
   const team = teams[b.innings - 1]
   if (
     [team.code.toLowerCase(), team.name.toLowerCase()].some(
