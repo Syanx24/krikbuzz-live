@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { postgres } from '../scripts/postgres.ts'
 import { commentary, summarize } from '../server/ai.ts'
-import { replayAI } from '../server/replayAI.ts'
+import { replayAI, restoreCommentary } from '../server/replayAI.ts'
 import { delivery } from '../server/simulator.ts'
 import { Store } from '../server/store.ts'
 
@@ -38,4 +38,14 @@ test('replay cache persists only exact Gemini choices across restarts', async (t
   assert.ok(await commentary(delivery(ball, 4), next.complete))
   assert.equal(calls, 6)
   next.close()
+
+  const stored = (await store.append(6))!
+  const unmatched = (await store.append(0))!
+  await restoreCommentary(store, unmatched)
+  const history = await store.game(1)
+  assert.deepEqual(history[0], JSON.parse(JSON.stringify({ ...stored, source: 'ai', commentary: line })))
+  assert.deepEqual(history[1], JSON.parse(JSON.stringify(unmatched)))
+  await store.setCommentary(stored, 'An outdated response')
+  assert.deepEqual(await store.game(1), history)
+  assert.equal(calls, 6)
 })

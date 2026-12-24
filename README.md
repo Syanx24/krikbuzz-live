@@ -1,5 +1,7 @@
 # Krikbuzz Live
 
+[Open the live match](https://web-production-75800154.up.railway.app) · [Health check](https://web-production-75800154.up.railway.app/api/health) · [Hosted WebSocket test](https://github.com/Syanx24/krikbuzz-live/actions/runs/51641893974)
+
 A mobile match centre for a continuous **historical replay** of India vs Pakistan at Melbourne Cricket Ground on 23 October 2022. Watch without an account, inspect the scorecard and ask a question. Sign in for over predictions and fan chat. On mobile, switch between Commentary and Chat under the live score. On wider screens, chat sits beside commentary. **Krikbuzz Ai** opens the match Q&A.
 
 ## The demo match
@@ -80,17 +82,17 @@ On 24 December 2026, [the clean Linux run for d5759a3](https://github.com/Syanx2
 |18|900|37 / 41 ms|353 ms|2,742 ms|3 of 3|
 |30|1,500|37 / 79 ms|26 ms|1,961 ms|3 of 3|
 
-Repeat the load check against the public origin to include its proxy, database and network latency.
+The [hosted test](https://github.com/Syanx24/krikbuzz-live/actions/runs/51641893974) passed against the public HTTPS and WSS origin from a separate Linux runner. It checks 600 receipts across 50 clients, enforces sub-second live latency and a three-second maximum gap, then compares missed sequence numbers against REST. Rerun **Hosted match check** from Actions to use a fresh GitHub runner. The test subtracts a server timestamp from the client clock, so both hosts need synchronized clocks. The local Windows clock was roughly six seconds ahead during the first cross-host attempt, which failed. The same thresholds apply on both runners.
 
 ## Feature status
 
 |Area|Implementation and verification|
 |---|---|
-|M1–M5|Implemented and exercised locally with automated checks, including server-side roles, illegal balls, ordered recovery, 10/3/0 scoring, rolling chat limits and replay across compressed history. Live host verification pending.|
-|M6 and G2|Verified all four Gemini operations with live gemini-3.5-flash-lite replies and synthetic match data on 24 December 2026. A local integration run checked the WebSocket commentary patch, REST persistence, grounded answer, chat 201 and 422, and the three-highlight recap. Hosted verification pending.|
-|M7|Responsive UI, native dialogs, labelled controls, pause/filter, error and empty states. Automated browser journey passed locally. Physical devices and a screen-reader review remain.|
-|G1|Redis Pub/Sub and expiring standings cache exercised with two independent gateway instances and shared PostgreSQL locally.|
-|Bonus|Offline scorecard reload tested in Chrome. The bell controls in-page wicket banners and device push separately. Verify device notifications on each public origin. Voice fills the Ask field on [supported browsers](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) with microphone permission. Typed input remains available.|
+|M1–M5|Local checks cover server roles, legal overs, reconnects, compressed history, 10/3/0 scoring and rolling chat limits. The public preview passed signup, login, fan rejection at the admin route, prediction locking, duplicate rejection, exact scoring, moderation and the 50-client hosted check.|
+|M6 and G2|Real Gemini checks passed for a 16-delivery batch, grounded Ask, clean and abusive chat, and three highlights. The deployment also returned a grounded top scorer, a refusal for a forecast, HTTP 422 for abuse, stored AI lines and an AI innings recap. If a batch is interrupted, startup can restore missing lines from exact cached choices in the three most recent games.|
+|M7|A clean Chrome context verified the public app at 320, 390, 768, 1024 and 1440 px with no horizontal overflow, plus offline reload and reconnect. Physical devices and a screen-reader review remain.|
+|G1|Redis Pub/Sub and expiring standings cache exercised with two independent gateway instances and shared PostgreSQL locally. The free preview runs one web instance with private Redis and PostgreSQL.|
+|Bonus|Offline scorecard reload tested in Chrome. The bell controls in-page wicket banners and device push separately. A disposable Chrome profile confirmed a test notification and a natural wicket from the hosted service. Device permission and OS settings still control delivery. Voice fills the Ask field on [supported browsers](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) with microphone permission. Typed input remains available.|
 
 ### Wicket alerts
 
@@ -100,11 +102,11 @@ Permission belongs to the exact site and browser profile. For example, localhost
 
 ## Deployment
 
-Use the included Dockerfile or a long-lived Node web service. Build with `npm ci && npm run build`. Run `npm start`. Put TLS and WebSocket upgrades on the same origin, disable scale-to-zero, keep database and Redis close to the gateways, and mount secrets through the platform. Keep both gateways on the same release. The container uses the managed database and has no local persistence requirements. The Docker image and hosted deployment still need verification.
+Use the included Dockerfile or a long-lived Node web service. Build with `npm ci && npm run build`. Run `npm start`. Put TLS and WebSocket upgrades on the same origin, disable scale-to-zero, keep database and Redis close to the gateways, and mount secrets through the platform. Keep both gateways on the same release. The container uses the managed database and has no local persistence requirements. The preview uses this Dockerfile with the service’s private database URL.
 
 Check `/api/health` and also sample `/api/matches` for sequence progress. Confirm HTTPS and WSS in an incognito window. Run the load check externally, restart a gateway, inspect replay, and run the real Gemini smoke test. Check provider costs, backup restores, egress, quota and storage. Monitor [project quota](https://ai.google.dev/gemini-api/docs/rate-limits) before and after launch. The server batches up to 16 played deliveries or waits 35 seconds for a partial batch. A cold eight-minute replay typically takes 16 commentary calls and two recap calls if all responses succeed. The server shares duplicate work and saves only validated choices in PostgreSQL. Once those prompts are cached, identical loops use no additional background requests. Ask and moderation still need quota. A provider outage leaves the scoreboard live with local commentary.
 
-For Railway, [railway.json](railway.json) selects the Dockerfile, health endpoint and restart policy. Connect the web service to PostgreSQL and Redis via environment variables, keep sleep disabled, and set a public domain for HTTPS. Leave PORT to the host. Set secrets separately from the source. Verify database TLS and backups before launch. Set ARCHIVE_GAMES=true on small databases. Monitor free disk space and account usage. Deployment configuration alone does not guarantee uptime.
+For Railway, set the Dockerfile, health path `/api/health`, health timeout of 120 seconds and restart-on-failure policy in service settings. New services should use [service settings or Infrastructure as Code](https://docs.railway.com/infrastructure-as-code) because `railway.json` is a legacy format. The preview was deployed from an exported Git tree without the legacy file. Publish only the web service. Set PORT to the same port used by the domain. Use private references for PostgreSQL and Redis, keep `ARCHIVE_GAMES=true`, and watch storage and credits. [Trial and Free plan limits](https://docs.railway.com/pricing/free-plan) can interrupt service. Verify the project remains reachable at the end of the trial.
 
 ## AI usage log
 

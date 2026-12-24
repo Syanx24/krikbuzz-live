@@ -173,10 +173,14 @@ export class Store {
     })
   }
   async setCommentary(b: Ball, line: string) {
+    // Only enrichment fields may change. Never write an old score snapshot
+    // back into the event log or replace an already accepted AI response.
     await this.db
       .update(balls)
-      .set({ payload: { ...b, commentary: line, source: 'ai' } })
-      .where(eq(balls.seq, b.seq))
+      .set({
+        payload: sql`${balls.payload} || jsonb_build_object('commentary', ${line}::text, 'source', 'ai')`,
+      })
+      .where(and(eq(balls.seq, b.seq), sql`${balls.payload}->>'source' = 'local'`))
   }
   predict(user: number, p: Partial<Pick>) {
     return this.db.transaction(async (tx) => {

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { eq } from 'drizzle-orm'
-import { geminiModel, type Complete } from './ai.ts'
+import { commentary, geminiModel, type Complete } from './ai.ts'
+import type { Ball } from '../shared/cricket.ts'
 import { replayChoices } from './schema.ts'
 import type { Store } from './store.ts'
 
@@ -8,6 +9,26 @@ const batchInstruction =
   'For each cricket ball independently, combine a punchy lead and finish using only its own options. Avoid repetition. Return a JSON array in input order with one string per ball, each containing two zero-based indices, e.g. ["2,0","0,1"].'
 type Item = { data: unknown; resolve: (value?: string) => void }
 const batchSize = 16
+
+// A restart can interrupt a batch. Restore only exact cached model choices
+// from the three most recent games, without spending quota or emitting
+// historical live events. A cache miss must leave the local line intact.
+export async function restoreCommentary(store: Store, head: Ball) {
+  const cached = replayAI(store, async () => undefined, 0)
+  try {
+    // Older games can already be compacted. Leave archives immutable.
+    for (const game of [head.game, head.game - 1, head.game - 2]) {
+      if (game < 1) continue
+      for (const ball of await store.game(game)) {
+        if (ball.seq > head.seq || ball.source !== 'local' || ball.fixture !== head.fixture) continue
+        const line = await commentary(ball, cached.complete)
+        if (line) await store.setCommentary(ball, line)
+      }
+    }
+  } finally {
+    cached.close()
+  }
+}
 
 // Only records for committed deliveries enter the queue. One invalid or
 // missing slot must never shift another ball's commentary into its place.

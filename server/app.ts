@@ -20,7 +20,7 @@ import { minimumSpacingMs, nextDeliveryDelay } from './simulator.ts'
 import { deletedAccount, type AvatarId } from '../shared/profile.ts'
 import { hub, cursor } from './hub.ts'
 import { aiEnabled, ask, commentary, complete, moderate, summarize, type Complete } from './ai.ts'
-import { replayAI } from './replayAI.ts'
+import { replayAI, restoreCommentary } from './replayAI.ts'
 import { abusive } from './abuse.ts'
 import { subscribe, publicKey, notify, testAlert } from './push.ts'
 import { fixture, teams, nextOver, type Outcome } from '../shared/cricket.ts'
@@ -109,6 +109,7 @@ export async function createApp(options: Options) {
     return b
   }
   const previous = await db.last()
+  if (previous && replay) defer(restoreCommentary(db, previous))
   const initial = previous?.fixture === fixture.id ? previous : await tick(undefined, minimumSpacingMs)
   let timer: ReturnType<typeof setTimeout>
   let retryMs = 100
