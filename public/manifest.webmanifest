@@ -1,0 +1,9 @@
+{
+  "name":"Krikbuzz Live",
+  "short_name":"Krikbuzz",
+  "start_url":"/",
+  "display":"standalone",
+  "background_color":"#f7f7f8",
+  "theme_color":"#002fa7",
+  "icons":[{"src":"/ball.svg","sizes":"any","type":"image/svg+xml"}]
+}
