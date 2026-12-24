@@ -15,6 +15,13 @@
       "when": 1798102087095,
       "tag": "0001_compressed-history",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798111976672,
+      "tag": "0002_profiles-chat-and-specials",
+      "breakpoints": true
     }
   ]
 }

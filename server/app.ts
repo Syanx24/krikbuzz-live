@@ -5,7 +5,18 @@ import helmet from 'helmet'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { HttpError, Store } from './store.ts'
-import { authorize, field, login, logout, register, session } from './auth.ts'
+import {
+  authorize,
+  deleteAccount,
+  field,
+  login,
+  logout,
+  register,
+  session,
+  updateProfile,
+} from './auth.ts'
+import { specialRoutes } from './markets.ts'
+import { deletedAccount } from '../shared/profile.ts'
 import { hub, cursor } from './hub.ts'
 import { ask, commentary, moderate, summarize, type Complete } from './ai.ts'
 import { subscribe, publicKey, notify, testAlert } from './push.ts'
@@ -17,10 +28,16 @@ type Options = {
   redis?: string
   dev?: boolean
   model?: Complete
+  interactiveOnly?: boolean
   admin?: { email: string; password: string }
 }
 
 export async function createApp(options: Options) {
+  // A local preview may opt out of continuous provider calls without
+  // weakening the stricter moderation policy for on-demand chat.
+  const backgroundModel: Complete | undefined = options.interactiveOnly
+    ? async () => undefined
+    : options.model
   const db = new Store(options.url)
   await db.migrate()
   if (options.admin) {
@@ -60,7 +77,7 @@ export async function createApp(options: Options) {
     if (b.endOver)
       defer(events.leaderboard(b.seq).then((leaderboard) => send({ type: 'leaderboard', leaderboard })))
     defer(
-      commentary(b, options.model).then(async (line) => {
+      commentary(b, backgroundModel).then(async (line) => {
         if (!line || closed) return
         await db.setCommentary(b, line)
         send({ type: 'commentary', seq: b.seq, commentary: line })
@@ -73,7 +90,7 @@ export async function createApp(options: Options) {
           .then((balls) =>
             summarize(
               balls.filter((x) => x.seq <= b.seq),
-              options.model,
+              backgroundModel,
             ),
           )
           .then(async (summary) => {
@@ -151,6 +168,22 @@ export async function createApp(options: Options) {
   app.get('/api/auth/me', async (req, res) => {
     res.json({ user: await authorize(db, req) })
   })
+  function changedProfile(userId: number, name: string, deleted = false) {
+    send({ type: 'profile', userId, name, deleted })
+    defer(db.leaderboard().then((leaderboard) => send({ type: 'leaderboard', leaderboard })))
+  }
+  app.patch('/api/auth/me', limit(15), async (req, res) => {
+    const current = await authorize(db, req)
+    const user = await updateProfile(db, current, req.body ?? {})
+    if (user.name !== current.name) changedProfile(user.id, user.name)
+    res.json({ user })
+  })
+  app.delete('/api/auth/me', limit(6), async (req, res) => {
+    const current = await authorize(db, req)
+    await deleteAccount(db, current, req.body?.password)
+    changedProfile(current.id, deletedAccount, true)
+    res.sendStatus(204)
+  })
   app.get('/api/matches', async (_, res) => {
     const b = await db.current()
     res.json({
@@ -176,6 +209,7 @@ export async function createApp(options: Options) {
     if (id !== 'demo') throw new HttpError(404, 'Match not found.')
     next()
   })
+  specialRoutes(app, base, db, limit(40))
   app.get(base + '/snapshot', async (_, res) => {
     const b = await db.current()
     const [balls, chat, leaderboard, summaries] = await Promise.all([
@@ -230,10 +264,17 @@ export async function createApp(options: Options) {
     await db.reserve(user.id)
     const moderation = await moderate(text, options.model)
     const timestamp = Date.now()
-    const id = await db.insertChat(user.id, text, timestamp)
-    const message = { type: 'chat', id, name: user.name, text, timestamp }
+    const message = await db.insertChat(user.id, text, timestamp)
     send(message)
     res.status(201).json({ ...message, moderation })
+  })
+  app.delete(base + '/chat/:messageId', limit(60), async (req, res) => {
+    const user = await authorize(db, req)
+    const id = cursor(req.params.messageId)
+    if (id < 1 || id > 2147483647) throw new HttpError(400, 'Invalid message ID.')
+    const message = await db.deleteChat(user.id, id)
+    send(message)
+    res.json(message)
   })
   app.post(base + '/ask', limit(40), async (req, res) => {
     res.json(

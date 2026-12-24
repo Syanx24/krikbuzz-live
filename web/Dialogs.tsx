@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Mic, Send, Sparkles, X } from 'lucide-react'
-import type { Session } from '../shared/cricket.ts'
 import { api, room, save, wicketBannersEnabled } from './live.ts'
 
 export function Dialog({
@@ -61,102 +60,6 @@ export function Dialog({
   )
 }
 
-export function Account({
-  session,
-  change,
-}: {
-  session: Session | null
-  change: (s: Session | null) => void
-}) {
-  const [signup, toggle] = useState(false)
-  const [error, fail] = useState('')
-  const [busy, setBusy] = useState(false)
-  async function submit(form: HTMLFormElement) {
-    fail('')
-    setBusy(true)
-    try {
-      const s = await api<Session>(
-        '/api/auth/' + (signup ? 'signup' : 'login'),
-        Object.fromEntries(new FormData(form)),
-      )
-      change(s)
-    } catch (e) {
-      fail((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-  if (session)
-    return (
-      <>
-        <p>
-          Signed in as {session.user.name} ({session.user.email})
-        </p>
-        <button
-          className="primary full"
-          onClick={() => {
-            void api('/api/auth/logout', {}, session).catch(() => {})
-            change(null)
-          }}
-        >
-          Sign out
-        </button>
-      </>
-    )
-  return (
-    <>
-      <p>
-        {signup
-          ? 'Create an account to make predictions and join fan chat.'
-          : 'Sign in to make predictions and join fan chat.'}
-      </p>
-      <form
-        className="account"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void submit(e.currentTarget)
-        }}
-      >
-        {signup && (
-          <label>
-            Display name
-            <input name="name" maxLength={40} autoComplete="name" required />
-          </label>
-        )}
-        <label>
-          Email
-          <input name="email" type="email" autoComplete="email" required maxLength={254} />
-        </label>
-        <label>
-          Password
-          <input
-            name="password"
-            type="password"
-            minLength={8}
-            maxLength={128}
-            placeholder="At least 8 characters"
-            required
-            autoComplete={signup ? 'new-password' : 'current-password'}
-          />
-        </label>
-        {error && <p role="alert">{error}</p>}
-        <button className="primary" disabled={busy}>
-          {busy ? 'Please wait…' : signup ? 'Create account' : 'Sign in'}
-        </button>
-      </form>
-      <button
-        className="link"
-        onClick={() => {
-          toggle(!signup)
-          fail('')
-        }}
-      >
-        {signup ? 'Already registered? Sign in' : 'New here? Create account'}
-      </button>
-    </>
-  )
-}
-
 type Recognition = {
   lang: string
   start: () => void
@@ -168,9 +71,9 @@ type Recognition = {
 type Speech = new () => Recognition
 const browser = window as Window & { SpeechRecognition?: Speech; webkitSpeechRecognition?: Speech }
 const SpeechInput = browser.SpeechRecognition || browser.webkitSpeechRecognition
-type Answer = { answer: string; seq: number; source: string }
+type Answer = { answer: string; seq: number; source: string; blocked?: boolean }
 
-export function Ask() {
+export function Ask({ online }: { online: boolean }) {
   const [question, write] = useState('')
   const [result, show] = useState<Answer>()
   const [asked, setAsked] = useState('')
@@ -181,6 +84,10 @@ export function Ask() {
   useEffect(() => () => mic.current?.abort(), [])
   async function ask(text: string) {
     if (!text.trim() || busy) return
+    if (!online) {
+      fail('Reconnect to ask about this match.')
+      return
+    }
     setAsked(text)
     wait(true)
     show(undefined)
@@ -221,7 +128,10 @@ export function Ask() {
   }
   return (
     <>
-      <p>Ask about this innings. Answers use recorded deliveries.</p>
+      <p>
+        Ask about players, overs, partnerships or the chase. Answers use this replay up to the latest
+        ball.
+      </p>
       <div className="questions">
         {[
           'Who is the top scorer?',
@@ -235,10 +145,22 @@ export function Ask() {
         ))}
       </div>
       {(busy || result) && (
-        <div className="result" role="status">
+        <div
+          className={'result' + (busy ? ' thinking' : '') + (result?.blocked ? ' blocked' : '')}
+          role="status"
+        >
           <b>{asked}</b>
-          <p>{busy ? 'Checking the scorecard…' : result?.answer}</p>
-          {result && (
+          <p>
+            {busy ? (
+              <>
+                <Sparkles aria-hidden size={18} /> Checking the match…
+                <i aria-hidden />
+              </>
+            ) : (
+              result?.answer
+            )}
+          </p>
+          {result && !result.blocked && (
             <small>
               {result.source === 'ai' ? (
                 <>
@@ -261,7 +183,7 @@ export function Ask() {
       >
         <input
           aria-label="Match question"
-          placeholder={listening ? 'Listening…' : 'Ask a question…'}
+          placeholder={listening ? 'Listening…' : 'Ask about this match…'}
           maxLength={300}
           required
           value={question}

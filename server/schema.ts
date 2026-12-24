@@ -4,6 +4,7 @@ import {
   text,
   integer,
   bigint,
+  boolean,
   jsonb,
   primaryKey,
   index,
@@ -12,6 +13,7 @@ import {
 import { sql } from 'drizzle-orm'
 import type { Ball, Bucket, Fan, Summary } from '../shared/cricket.ts'
 import type { PushSubscription } from 'web-push'
+import type { Preferences } from '../shared/profile.ts'
 
 const millis = (name: string) => bigint(name, { mode: 'number' }).notNull()
 export const users = pgTable(
@@ -22,6 +24,7 @@ export const users = pgTable(
     email: text('email').notNull().unique(),
     hash: text('hash').notNull(),
     role: text('role').$type<Fan['role']>().notNull(),
+    profile: jsonb('profile').$type<Preferences>().notNull().default({}),
   },
   (t) => [check('valid_role', sql`${t.role} in ('admin','fan')`)],
 )
@@ -73,14 +76,39 @@ export const predictions = pgTable(
       .where(sql`${t.points} is null`),
   ],
 )
-export const chat = pgTable('chat', {
-  id: serial('id').primaryKey(),
-  user: integer('user_id')
-    .notNull()
-    .references(() => users.id),
-  text: text('text').notNull(),
-  timestamp: millis('timestamp'),
-})
+export const specials = pgTable(
+  'specials',
+  {
+    user: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    game: integer('game').notNull(),
+    innings: integer('innings').notNull(),
+    market: text('market').notNull(),
+    seq: integer('seq').notNull(),
+    question: jsonb('question').$type<import('../shared/markets.ts').Market>().notNull(),
+    choice: integer('choice').notNull(),
+    result: integer('result'),
+    points: integer('points'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.user, t.game, t.innings, t.market] }),
+    index('specials_open')
+      .on(t.game, t.innings)
+      .where(sql`${t.points} is null`),
+  ],
+)
+export const chat = pgTable(
+  'chat',
+  {
+    id: serial('id').primaryKey(),
+    user: integer('user_id').references(() => users.id),
+    text: text('text').notNull(),
+    deleted: boolean('deleted').notNull().default(false),
+    timestamp: millis('timestamp'),
+  },
+  (t) => [index('chat_owner').on(t.user)],
+)
 export const quota = pgTable('quota', { user: integer('user_id').notNull(), at: millis('at') }, (t) => [
   index('quota_expiry').on(t.at),
 ])

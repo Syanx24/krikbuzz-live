@@ -3,8 +3,10 @@ import { gzip, gunzip } from 'node:zlib'
 import { promisify } from 'node:util'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
-import { and, asc, desc, eq, gt, lte, isNull, sql, count } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, lte, isNull, sql, count, inArray } from 'drizzle-orm'
 import { delivery } from './simulator.ts'
+import { settleSpecials } from './markets.ts'
+import { deletedAccount, deletedMessage } from '../shared/profile.ts'
 import {
   fixture,
   nextOver,
@@ -17,7 +19,7 @@ import {
   type Message,
   type Outcome,
 } from '../shared/cricket.ts'
-import { balls, archives, predictions, users, quota, summaries, chat } from './schema.ts'
+import { balls, archives, predictions, users, quota, summaries, chat, specials } from './schema.ts'
 
 async function unpack(encoded: string): Promise<Ball[]> {
   const data = await promisify(gunzip)(Buffer.from(encoded, 'base64'))
@@ -43,13 +45,13 @@ function database(connectionString: string) {
   return drizzle(pool)
 }
 type Database = ReturnType<typeof database>
-async function latest(db: Database | Parameters<Parameters<Database['transaction']>[0]>[0]) {
+export async function latest(db: Database | Parameters<Parameters<Database['transaction']>[0]>[0]) {
   return (await db.select().from(balls).orderBy(desc(balls.seq)).limit(1))[0]?.payload as
     Ball | undefined
 }
 
 // The simulator and predictions serialize on the same logical match, including across gateways.
-const matchLock = sql`select pg_advisory_xact_lock(7201, 1)`
+export const matchLock = sql`select pg_advisory_xact_lock(7201, 1)`
 
 export class Store {
   db: Database
@@ -161,6 +163,7 @@ export class Store {
           })
           .where(and(where, eq(predictions.over, b.over)))
         if (b.endInnings) await tx.delete(predictions).where(where)
+        await settleSpecials(tx, b)
       }
       return b
     })
@@ -205,16 +208,45 @@ export class Store {
       .limit(5)
   }
   async leaderboard(): Promise<Entry[]> {
-    const total = sql<number>`sum(${predictions.points})::int`
-    const exact = sql<number>`count(*) filter (where ${predictions.points}=10)::int`
-    return this.db
-      .select({ id: users.id, name: users.name, points: total, played: count(), exact })
+    const scores = this.db
+      .select({ user: predictions.user, points: predictions.points })
       .from(predictions)
-      .innerJoin(users, eq(users.id, predictions.user))
       .where(sql`${predictions.points} is not null`)
+      .unionAll(
+        this.db
+          .select({ user: specials.user, points: specials.points })
+          .from(specials)
+          .where(sql`${specials.points} is not null`),
+      )
+      .as('scores')
+    const total = sql<number>`sum(${scores.points})::int`
+    const exact = sql<number>`count(*) filter (where ${scores.points} in (10,5))::int`
+    const bonus = sql<number>`coalesce(sum(${scores.points}) filter (where ${scores.points}=5),0)::int`
+    return this.db
+      .select({ id: users.id, name: users.name, points: total, played: count(), exact, bonus })
+      .from(scores)
+      .innerJoin(users, eq(users.id, scores.user))
       .groupBy(users.id)
       .orderBy(desc(total), desc(exact), asc(users.id))
       .limit(100)
+  }
+  // Cached points must never restore a prior username or a removed profile.
+  async withCurrentNames(entries: Omit<Entry, 'name'>[]): Promise<Entry[]> {
+    if (!entries.length) return []
+    const rows = await this.db
+      .select({ id: users.id, name: users.name })
+      .from(users)
+      .where(
+        inArray(
+          users.id,
+          entries.map((e) => e.id),
+        ),
+      )
+    const names = new Map(rows.map((r) => [r.id, r.name]))
+    return entries.flatMap((entry) => {
+      const name = names.get(entry.id)
+      return name ? [{ ...entry, name }] : []
+    })
   }
   async reserve(user: number) {
     await this.db.transaction(async (tx) => {
@@ -227,20 +259,67 @@ export class Store {
     })
   }
   async insertChat(user: number, text: string, timestamp: number) {
-    const [message] = await this.db
-      .insert(chat)
-      .values({ user, text, timestamp })
-      .returning({ id: chat.id })
-    return message.id
+    // Moderation can take long enough for the author to delete or rename their account.
+    return this.db.transaction(async (tx) => {
+      const [author] = await tx
+        .select({ name: users.name })
+        .from(users)
+        .where(eq(users.id, user))
+        .for('share')
+      if (!author) throw new HttpError(401, 'Sign in to continue.')
+      const [message] = await tx
+        .insert(chat)
+        .values({ user, text, timestamp })
+        .returning({ id: chat.id })
+      return {
+        type: 'chat' as const,
+        id: message.id,
+        userId: user,
+        name: author.name,
+        text,
+        timestamp,
+        deleted: false,
+      }
+    })
+  }
+  async deleteChat(user: number, id: number): Promise<Message> {
+    const [row] = await this.db
+      .update(chat)
+      .set({ text: '', deleted: true })
+      .where(and(eq(chat.id, id), eq(chat.user, user), eq(chat.deleted, false)))
+      .returning({ timestamp: chat.timestamp })
+    if (!row) throw new HttpError(404, 'Message unavailable or not yours.')
+    const [author] = await this.db.select({ name: users.name }).from(users).where(eq(users.id, user))
+    return {
+      type: 'chat',
+      id,
+      timestamp: row.timestamp,
+      name: author?.name ?? deletedAccount,
+      userId: author ? user : null,
+      text: deletedMessage,
+      deleted: true,
+    }
   }
   async chats(): Promise<Message[]> {
     const rows = await this.db
-      .select({ id: chat.id, name: users.name, text: chat.text, timestamp: chat.timestamp })
+      .select({
+        id: chat.id,
+        userId: chat.user,
+        name: users.name,
+        text: chat.text,
+        timestamp: chat.timestamp,
+        deleted: chat.deleted,
+      })
       .from(chat)
-      .innerJoin(users, eq(users.id, chat.user))
+      .leftJoin(users, eq(users.id, chat.user))
       .orderBy(desc(chat.id))
       .limit(60)
-    return rows.reverse().map((row) => ({ ...row, type: 'chat' }))
+    return rows.reverse().map((row) => ({
+      ...row,
+      type: 'chat',
+      name: row.name ?? deletedAccount,
+      text: row.deleted ? deletedMessage : row.text,
+    }))
   }
   async summary(s: Summary) {
     await this.db

@@ -8,6 +8,14 @@ Room `demo` replays the 2022 ICC Men's T20 World Cup Super 12 match from the fir
 
 The delivery record in [server/mcg2022.ts](server/mcg2022.ts) is adapted from [Cricsheet](https://cricsheet.org/downloads/) match 1298150, available under the [Open Data Commons Attribution License v1.0](https://opendatacommons.org/licenses/by/1-0/). Names are expanded and deliveries grouped by over. For context see the [ICC match report](https://www.icc-cricket.com/news/the-king-lives-kohli-masterclass-helps-india-beat-pakistan-in-mcg-thriller). Timestamps and commentary belong to the simulation.
 
+## Using the match centre
+
+Open **Live** for the current batters, bowler and ball-by-ball feed. Select **Info** for the toss, venue, officials and definitions of the rates. NRR is provisional for this match and stays blank until both teams have faced a legal ball. **Points table** shows historical Group 2 standings. **Leaderboard** ranks fans.
+
+In **Graphs**, tap an over or use the range slider to compare scores, rates, over totals and estimated win probability. Switch teams, expand a partnership, or select a batter and a shot type on the boundary wheel. The win estimate uses a simple scoring model. The wheel uses approximate directions from [India Today](https://www.indiatoday.in/sports/cricket/story/india-vs-pakistan-live-score-ind-pak-updates-t20-world-cup-super-12-rohit-babar-kohli-2288631-2022-10-23) and [NDTV Sports](https://sports.ndtv.com/cricket/live-commentary/ind-vs-pak-super-12-match-4-melbourne-inpk10232022209250). The replay has no measured shot coordinates.
+
+**Predictions** offers over totals, the timing of the next wicket and the next 25-run milestone for either batter. Correct special picks earn five points at over end. Top-ten fans get a live rank under their name in **Chat**. Authors can remove their messages. Open your username to edit private optional preferences or confirm account deletion with your password.
+
 ## Run locally
 
 Use Node 24.16 or later in the 24.x series, npm and a supported non-root Windows, macOS or Linux account. Chrome is used for browser tests. Start in the directory containing package.json.
@@ -20,11 +28,13 @@ npm run local
 
 Open [the local app](http://127.0.0.1:3000). The first run initializes a real PostgreSQL cluster on loopback port 55432 under ignored `data/`. Stop with Ctrl+C. Only run one local cluster at a time. This mode always uses the private local database. The browser update stream works without configuring hosted services.
 
+For a local build with a configured Gemini key, `npm run local -- --interactive-ai` sends only Ask and chat moderation requests to Gemini. The simulator uses local commentary and recaps in this mode to preserve quota. Omit the flag to exercise all four operations.
+
 For Vite development use `npm run dev`. It uses DATABASE_URL when set and otherwise starts the same local cluster. Restart for server changes. To run a built release with managed PostgreSQL use `npm start`. Schema migrations run at startup.
 
 ### Test logins
 
-Start with **Sign in → New here? Create account**. Example local test data is `fan@example.test`, `TestFan-2026!`, display name `Test Fan`. Create it on your own local instance, then sign out and sign back in. No public account has been pre-created. On a shared host use a unique address and password. Reading scores, standings and Ask do not require sign-in.
+Start with **Sign in → New here? Create account**. Example local test data is `fan@example.test`, `TestFan-2026!`, username `TestFan`. Create it on your own local instance, then sign out and sign back in. No public account has been pre-created. On a shared host use a unique address and password. Reading scores, standings and Ask do not require sign-in.
 
 To test admin locally, set ADMIN_EMAIL and a strong ADMIN_PASSWORD **before first startup** for an unused email. Sign in with that account and call the simulate endpoint. The server only creates an admin if the address is unused. Setting a new environment password does not rotate an existing password. Never publish admin credentials. Tests generate isolated accounts and databases.
 
@@ -87,6 +97,6 @@ For Railway, [railway.json](railway.json) selects the Dockerfile, health endpoin
 
 - OpenAI Codex assisted with requirements analysis, design, implementation, debugging, tests, documentation and the migration to PostgreSQL, Drizzle and Gemini.
 - OpenAI image generation produced the earlier night stadium in public/stadium.webp. Codex helped implement the responsive dashboard, original batter artwork in [drive.svg](public/drive.svg), motion and browser regression tests. The app bundles [Outfit](https://fontsource.org/fonts/outfit) locally through Fontsource. The flags and ball logo are vector artwork in the project.
-- Runtime AI is Google Gemini through the server SDK. The model has no SQL access. The automated suite and CI use controlled replies. The opt-in live check uses a real key with synthetic inputs. During integration testing Gemini rejected a five-second SDK deadline. The adapter now sends a 15-second server deadline and enforces a 12-second client limit.
+- Runtime AI is Google Gemini through the server SDK. The model has no SQL access. The automated suite and CI use controlled replies. The opt-in live check uses a real key with synthetic inputs. During integration testing Gemini rejected a five-second SDK deadline. The adapter now sends a 15-second server deadline and enforces a three-second wait for Ask and a 12-second limit for the other operations.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the event flow, data model, API and trade-offs.

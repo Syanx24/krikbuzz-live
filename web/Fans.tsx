@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   Check,
+  Trash2,
   CircleHelp,
   LockKeyhole,
   MessageCircle,
@@ -145,8 +146,57 @@ export function Prediction({
   )
 }
 
-export function Chat({ messages, session, signIn, online }: FanProps & { messages: Message[] }) {
-  const [text, update] = useState('')
+const colors = [
+  '#ffe191',
+  '#ffa69c',
+  '#b0e0ff',
+  '#a4efce',
+  '#e4baff',
+  '#ffb784',
+  '#f5a9cc',
+  '#cdf593',
+  '#b6c2ff',
+  '#f8f1af',
+  '#7be0de',
+  '#f2cfbf',
+  '#b9e595',
+  '#c6e0eb',
+  '#efc4f5',
+]
+export function fanColor(id: number) {
+  return colors[Math.abs(Math.imul(id, 7)) % colors.length]
+}
+
+export function Chat({
+  messages,
+  entries,
+  session,
+  signIn,
+  online,
+  text,
+  update,
+}: FanProps & {
+  messages: Message[]
+  entries: Entry[]
+  text: string
+  update: React.Dispatch<React.SetStateAction<string>>
+}) {
+  const [confirm, setConfirm] = useState<number>()
+  const [deleting, setDeleting] = useState(false)
+  const ranks = new Map(entries.slice(0, 10).map((fan, i) => [fan.id, i + 1]))
+  async function remove(id: number) {
+    if (!session || deleting || id !== confirm) return
+    setDeleting(true)
+    fail('')
+    try {
+      await api(room + '/chat/' + id, undefined, session, 'DELETE')
+      setConfirm(undefined)
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      setDeleting(false)
+    }
+  }
   const [error, fail] = useState('')
   const [sending, setSending] = useState(false)
   const log = useRef<HTMLDivElement>(null)
@@ -206,14 +256,42 @@ export function Chat({ messages, session, signIn, online }: FanProps & { message
         )}
         {messages.map((m) => (
           <div className="message" key={m.id}>
-            <div className="avatar">{m.name[0].toUpperCase()}</div>
-            <div>
-              <b>{m.name}</b>
+            <div className="avatar" style={{ background: fanColor(m.userId ?? 0) }} aria-hidden>
+              {Array.from(m.name)[0]?.toUpperCase()}
+            </div>
+            <div className="chatCopy">
+              <b title={m.name}>{m.name}</b>
               <time>
                 {new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
               </time>
-              <p>{m.text}</p>
+              {m.userId && ranks.has(m.userId) && (
+                <small className="chatRank">
+                  <Trophy size={13} /> Rank #{ranks.get(m.userId)}
+                </small>
+              )}
+              <p className={m.deleted ? 'removed' : ''}>{m.text}</p>
+              {session && m.userId === session.user.id && !m.deleted && confirm === m.id && (
+                <div className="deleteConfirm">
+                  Delete this message?
+                  <button disabled={deleting || !online} onClick={() => void remove(m.id)}>
+                    Delete
+                  </button>
+                  <button disabled={deleting} onClick={() => setConfirm(undefined)}>
+                    Cancel
+                  </button>
+                </div>
+              )}
             </div>
+            {session && m.userId === session.user.id && !m.deleted && (
+              <button
+                className="icon removeMessage"
+                disabled={!online}
+                aria-label="Delete message"
+                onClick={() => setConfirm(m.id)}
+              >
+                <Trash2 size={17} />
+              </button>
+            )}
           </div>
         ))}
       </div>
@@ -263,7 +341,7 @@ export function Board({ entries, session }: { entries: Entry[]; session: Session
   }, [entries])
   return (
     <>
-      <p>All demo matches · 10 points for the right range, 3 for the adjacent range.</p>
+      <p>All replays · Exact range +10, adjacent +3, special pick +5.</p>
       {!entries.length ? (
         <div className="noMessages">
           <Trophy />
@@ -291,7 +369,11 @@ export function Board({ entries, session }: { entries: Entry[]; session: Session
                 <td>{i + 1}</td>
                 <td>
                   <div className="fanName">
-                    <span className="initials" aria-hidden>
+                    <span
+                      className="initials"
+                      style={{ background: fanColor(entry.id), color: 'var(--ink)' }}
+                      aria-hidden
+                    >
                       {entry.name
                         .split(/\s+/)
                         .slice(0, 2)
@@ -299,16 +381,18 @@ export function Board({ entries, session }: { entries: Entry[]; session: Session
                         .join('')
                         .toUpperCase()}
                     </span>
-                    <span>
+                    <span className="rankName" title={entry.name}>
                       {entry.name}
-                      {entry.id === session?.user.id ? ' (you)' : ''}
                     </span>
+                    {entry.id === session?.user.id && <span className="sr-only"> (you)</span>}
                   </div>
                 </td>
                 <td>{entry.played}</td>
                 <td>{entry.exact}</td>
                 <td>
-                  <b>{entry.points}</b>
+                  <b title={entry.bonus ? entry.bonus + ' special points included' : undefined}>
+                    {entry.points}
+                  </b>
                 </td>
               </tr>
             ))}

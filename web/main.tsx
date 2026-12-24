@@ -1,33 +1,126 @@
 import { createRoot } from 'react-dom/client'
-import { useEffect, useState } from 'react'
-import { ArrowUpRight, Bell, MessageCircle, Radio, Sparkles, Trophy, UserRound, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import {
+  ArrowUpRight,
+  Bell,
+  MessageCircle,
+  Radio,
+  Sparkles,
+  Trophy,
+  UserRound,
+  X,
+  ChevronRight,
+} from 'lucide-react'
 import { api, read, save, useLive, wicketBannersEnabled } from './live.ts'
-import { MatchFeed, Scoreboard } from './Match.tsx'
+import { MatchFeed, Scoreboard, Scorecard, Recaps } from './Match.tsx'
 import { Board, Chat, Prediction } from './Fans.tsx'
-import { Account, Alerts, Ask, Dialog } from './Dialogs.tsx'
+import { Alerts, Ask, Dialog } from './Dialogs.tsx'
+import { Account } from './Profile.tsx'
+import { Markets } from './Markets.tsx'
+import { Graphs } from './Graphs.tsx'
+import { Info, Squads, Standings, OverList, Headlines, Pulse } from './Sections.tsx'
 import { teams, type Session } from '../shared/cricket.ts'
 import './styles.css'
+import './centre.css'
 
 type Modal = 'Leaderboard' | 'Ask the match' | 'Wicket alerts' | 'Account'
+const sections = [
+  'Info',
+  'Live',
+  'Scorecard',
+  'Predictions',
+  'Graphs',
+  'Overs',
+  'Highlights',
+  'Squads',
+  'Points table',
+  'Full commentary',
+  'News',
+] as const
+type Section = (typeof sections)[number]
+function sectionFromHash(): Section {
+  return (
+    sections.find((tab) => '#' + tab.toLowerCase().replace(' ', '-') === location.hash) ??
+    (navigator.onLine ? 'Live' : 'Scorecard')
+  )
+}
+
+function MatchTabs({ selected, change }: { selected: Section; change: (tab: Section) => void }) {
+  const strip = useRef<HTMLDivElement>(null)
+  const [end, setEnd] = useState(false)
+  useEffect(() => {
+    const rail = strip.current!
+    function check() {
+      setEnd(rail.scrollWidth - rail.clientWidth - rail.scrollLeft < 3)
+    }
+    function revealSelected() {
+      const el = rail.querySelector<HTMLElement>('[aria-pressed=true]')!
+      const left = el.offsetLeft - rail.scrollLeft
+      if (left < 0 || left + el.offsetWidth > rail.clientWidth - 36)
+        rail.scrollLeft = el.offsetLeft - rail.clientWidth / 2 + el.offsetWidth / 2
+      check()
+    }
+    const observer = new ResizeObserver(revealSelected)
+    observer.observe(rail)
+    rail.addEventListener('scroll', check)
+    revealSelected()
+    return () => {
+      observer.disconnect()
+      rail.removeEventListener('scroll', check)
+    }
+  }, [selected])
+  return (
+    <div className="sectionStrip">
+      <div role="group" aria-label="Match sections" ref={strip} className="matchTabs">
+        {sections.map((tab) => (
+          <button
+            key={tab}
+            className={tab === 'Predictions' ? 'pickTab' : ''}
+            aria-pressed={tab === selected}
+            onClick={() => change(tab)}
+          >
+            {tab}
+          </button>
+        ))}
+      </div>
+      {!end && (
+        <button
+          className="nextTabs"
+          aria-label="More match sections"
+          onClick={() => {
+            const el = strip.current!
+            el.scrollLeft += el.clientWidth * 0.74
+          }}
+        >
+          <ChevronRight />
+        </button>
+      )}
+    </div>
+  )
+}
+
 function App() {
   const { feed, liveSeq, status, retry, wicket, dismissWicket } = useLive()
   const [session, setSession] = useState(() => read<Session | null>('session', null))
+  const [retryProfile, requestProfile] = useState(0)
+  const [profileError, setProfileError] = useState(false)
   const [modal, open] = useState<Modal>()
   const [chatActive, setChatActive] = useState(location.hash === '#chat')
+  const [tab, pick] = useState<Section>(sectionFromHash)
+  const [chatDraft, writeChat] = useState('')
   useEffect(() => {
-    const chat = document.getElementById('chat')
-    if (!chat) return
-    const observer = new IntersectionObserver(([entry]) => {
-      setChatActive(entry.isIntersecting && location.hash === '#chat')
-    })
-    const hash = () => setChatActive(location.hash === '#chat')
-    observer.observe(chat)
-    window.addEventListener('hashchange', hash)
-    return () => {
-      observer.disconnect()
-      window.removeEventListener('hashchange', hash)
+    const route = () => {
+      setChatActive(location.hash === '#chat')
+      if (location.hash !== '#chat') pick(sectionFromHash())
     }
-  }, [Boolean(feed.balls.length)])
+    window.addEventListener('hashchange', route)
+    return () => window.removeEventListener('hashchange', route)
+  }, [])
+  const changeTab = (next: Section) => {
+    pick(next)
+    setChatActive(false)
+    history.replaceState(null, '', '#' + next.toLowerCase().replace(' ', '-'))
+  }
   const active =
     modal === 'Leaderboard' || modal === 'Ask the match' ? modal : chatActive ? 'Chat' : 'Match centre'
   const last = feed.balls.at(-1)
@@ -35,20 +128,67 @@ function App() {
   const signIn = () => open('Account')
   const change = (s: Session | null) => {
     setSession(s)
-    save('session', s)
+    // Keep optional profile answers out of the persistent client cache.
+    save(
+      'session',
+      s && { token: s.token, user: { id: s.user.id, name: s.user.name, role: s.user.role } },
+    )
+    if (!s) writeChat('')
     close()
   }
   const online = status === 'Live'
   const props = { session, signIn, online }
+  const token = session?.token
   useEffect(() => {
+    let active = true
     const expire = () => {
       setSession(null)
       save('session', null)
+      writeChat('')
     }
-    window.addEventListener('expired', expire)
-    if (session) void api('/api/auth/me', undefined, session).catch(() => {})
-    return () => window.removeEventListener('expired', expire)
-  }, [session])
+    const expired = (e: Event) => {
+      if (token && (e as CustomEvent).detail === token) expire()
+    }
+    let attempt = 0
+    const refresh = () => {
+      if (!session) return
+      setProfileError(false)
+      const request = ++attempt
+      void api<{ user: Session['user'] }>('/api/auth/me', undefined, session)
+        .then((r) => {
+          if (active && request === attempt && r.user)
+            setSession((s) => (s && s.token === token ? { ...s, user: r.user } : s))
+        })
+        .catch(() => {
+          if (active && request === attempt) setProfileError(true)
+        })
+    }
+    const profile = (event: Event) => {
+      const e = (event as CustomEvent).detail
+      if (e.userId === session?.user.id) {
+        if (e.deleted) expire()
+        else refresh()
+      }
+    }
+    window.addEventListener('expired', expired)
+    window.addEventListener('fan-profile', profile)
+    window.addEventListener('online', refresh)
+    refresh()
+    return () => {
+      active = false
+      window.removeEventListener('expired', expired)
+      window.removeEventListener('fan-profile', profile)
+      window.removeEventListener('online', refresh)
+    }
+  }, [token, retryProfile])
+  const predictions = tab === 'Predictions'
+  const live = tab === 'Live'
+  const full = tab === 'Full commentary'
+  const home = () => {
+    setChatActive(false)
+    pick('Live')
+  }
+  const showBoard = () => open('Leaderboard')
   useEffect(() => {
     if (last)
       document.title =
@@ -66,12 +206,12 @@ function App() {
       </a>
       <header>
         <div className="bar wrap mx-auto max-w-[1240px]">
-          <a href="#" className="brand" aria-label="Krikbuzz Live home">
+          <a href="#" onClick={home} className="brand" aria-label="Krikbuzz Live home">
             <img src="/ball.svg" width="43" height="36" alt="" />
             Krikbuzz<span>Live</span>
           </a>
           <nav aria-label="Main">
-            <a href="#main" aria-current={active === 'Match centre' ? 'page' : undefined}>
+            <a href="#main" onClick={home} aria-current={active === 'Match centre' ? 'page' : undefined}>
               <Radio />
               Match centre
             </a>
@@ -85,13 +225,19 @@ function App() {
             </button>
             <button
               aria-haspopup="dialog"
+              className="askNav"
               aria-current={active === 'Ask the match' ? 'page' : undefined}
               onClick={() => open('Ask the match')}
             >
               <Sparkles />
               Ask the match
             </button>
-            <a className="chatLink" href="#chat" aria-current={active === 'Chat' ? 'page' : undefined}>
+            <a
+              className="chatLink"
+              href="#chat"
+              onClick={() => setChatActive(true)}
+              aria-current={active === 'Chat' ? 'page' : undefined}
+            >
               <MessageCircle />
               Chat
             </a>
@@ -106,7 +252,7 @@ function App() {
             </button>
             <button className="primary signin" onClick={signIn}>
               <UserRound />
-              <span>{session?.user.name ?? 'Sign in'}</span>
+              <span title={session?.user.name}>{session?.user.name ?? 'Sign in'}</span>
             </button>
           </div>
         </div>
@@ -119,24 +265,78 @@ function App() {
             <button onClick={retry}>Retry</button>
           </div>
         )}
+
         {last ? (
           <>
-            <Scoreboard balls={feed.balls} status={status} liveSeq={liveSeq} />
-            <div className="columns">
-              <MatchFeed liveSeq={liveSeq} feed={feed} offline={!online && !navigator.onLine} />
-              <aside>
-                <Prediction {...props} last={last} showBoard={() => open('Leaderboard')} />
+            {!chatActive && <MatchTabs selected={tab} change={changeTab} />}
+            {!chatActive && (live || tab === 'Scorecard') ? (
+              <Scoreboard balls={feed.balls} status={status} liveSeq={liveSeq} />
+            ) : (
+              <div className="miniScore">
+                <span className="live">
+                  {online && <i />}
+                  {status}
+                </span>
+                <b>
+                  {teams[last.innings - 1].code} {last.score.runs}/{last.score.wickets}
+                </b>{' '}
+                {last.score.overs} ov
                 <button
-                  className="askShortcut panel"
-                  aria-label="Open match questions"
-                  aria-haspopup="dialog"
-                  onClick={() => open('Ask the match')}
+                  onClick={() => {
+                    changeTab('Live')
+                  }}
                 >
-                  <Sparkles /> <span>Ask the match</span> <ArrowUpRight />
+                  Live score <ArrowUpRight />
                 </button>
-                <Chat {...props} messages={feed.chat} />
-              </aside>
+              </div>
+            )}
+            <div className="panelArea" hidden={chatActive}>
+              <div className={live ? 'liveColumns' : 'fullFeed'} hidden={!live && !full}>
+                <MatchFeed feed={feed} liveSeq={liveSeq} full={full} />
+                {live && (
+                  <aside className="pulseRail">
+                    <button
+                      className="askShortcut panel"
+                      aria-label="Open match questions"
+                      aria-haspopup="dialog"
+                      onClick={() => open('Ask the match')}
+                    >
+                      <Sparkles />
+                      <span>Ask the match</span>
+                      <ArrowUpRight />
+                    </button>
+                    <Pulse balls={feed.balls} graphs={() => changeTab('Graphs')} />
+                  </aside>
+                )}
+              </div>
+              {tab === 'Scorecard' && (
+                <div className="panel matchFeed">
+                  <Scorecard key={last.game} balls={feed.balls} />
+                </div>
+              )}
+              <div hidden={!predictions} className="pickZone">
+                <Prediction key={session?.user.id} {...props} last={last} showBoard={showBoard} />
+                {predictions && (
+                  <Markets key={session?.user.id} {...props} balls={feed.balls} showBoard={showBoard} />
+                )}
+              </div>
+              {tab === 'Graphs' && <Graphs balls={feed.balls} preferred={session?.user.profile?.team} />}
+              {tab === 'Info' && <Info />}
+              {tab === 'Squads' && <Squads />}
+              {tab === 'Overs' && <OverList balls={feed.balls} />}
+              {tab === 'Highlights' && <Recaps feed={feed} />}
+              {tab === 'News' && <Headlines balls={feed.balls} />}
+              {tab === 'Points table' && <Standings />}
             </div>
+            {chatActive && (
+              <Chat
+                {...props}
+                messages={feed.chat}
+                entries={feed.leaderboard}
+                text={chatDraft}
+                update={writeChat}
+              />
+            )}
           </>
         ) : (
           <div className="loading" role="status">
@@ -169,13 +369,18 @@ function App() {
       {modal && (
         <Dialog
           key={modal}
-          title={modal === 'Account' && !session ? 'Join Krikbuzz Live' : modal}
+          title={modal === 'Account' ? (session ? 'Profile settings' : 'Join Krikbuzz Live') : modal}
           close={close}
         >
           {modal === 'Account' ? (
-            <Account change={change} session={session} />
+            <Account
+              change={change}
+              profileError={profileError}
+              retryProfile={() => requestProfile((n) => n + 1)}
+              session={session}
+            />
           ) : modal === 'Ask the match' ? (
-            <Ask />
+            <Ask online={online} />
           ) : modal === 'Wicket alerts' ? (
             <Alerts />
           ) : (

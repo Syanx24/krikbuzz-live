@@ -1,9 +1,15 @@
+import type { Preferences } from './profile.ts'
 export const fixture = {
   id: 'mcg-2022-10-23',
   date: '2022-10-23',
   venue: 'Melbourne Cricket Ground',
   competition: "ICC Men's T20 World Cup",
   stage: 'Super 12',
+  time: '7 pm AEDT · 1.30 pm IST',
+  toss: 'India won the toss and chose to field',
+  umpires: 'Marais Erasmus and Rod Tucker',
+  thirdUmpire: 'Richard Kettleborough',
+  referee: 'Ranjan Madugalle',
 } as const
 export const teams = [
   {
@@ -76,10 +82,31 @@ export type Ball = {
   commentary: string
   source: 'local' | 'ai'
 }
-export type Fan = { id: number; name: string; email: string; role: 'fan' | 'admin' }
+export type Fan = {
+  id: number
+  name: string
+  email: string
+  role: 'fan' | 'admin'
+  profile?: Preferences
+}
 export type Session = { user: Fan; token: string }
-export type Message = { type: 'chat'; id: number; name: string; text: string; timestamp: number }
-export type Entry = { id: number; name: string; points: number; played: number; exact: number }
+export type Message = {
+  type: 'chat'
+  id: number
+  userId?: number | null
+  deleted?: boolean
+  name: string
+  text: string
+  timestamp: number
+}
+export type Entry = {
+  id: number
+  name: string
+  points: number
+  played: number
+  exact: number
+  bonus?: number
+}
 export type Pick = { game: number; innings: number; over: number; bucket: Bucket; points: number | null }
 export type Summary = {
   type: 'summary'

@@ -1,0 +1,1080 @@
+/* Navigation and responsive match surfaces */
+[hidden] {
+  display: none !important;
+}
+.sectionStrip {
+  position: relative;
+  margin: 0 auto 16px;
+}
+.matchTabs {
+  display: flex;
+  position: relative;
+  overflow-x: auto;
+  gap: clamp(9px, 1.35vw, 24px);
+  align-items: center;
+  scrollbar-width: none;
+  border-top: 1px solid #394146;
+  border-bottom: 1px solid #394146;
+  padding: 3px 0;
+}
+.matchTabs button,
+.nextTabs {
+  flex-shrink: 0;
+}
+.matchTabs button {
+  border-radius: 0;
+  position: relative;
+  font-size: 15px;
+  color: var(--pale);
+  padding: 0 3px;
+  white-space: nowrap;
+}
+.matchTabs button::after {
+  position: absolute;
+  bottom: -3px;
+  width: 100%;
+  height: 3px;
+  background: currentColor;
+  content: '';
+  transform: scaleX(0);
+  transition: transform 0.2s ease;
+}
+.matchTabs button:focus-visible {
+  outline-offset: -3px;
+  outline-color: var(--aqua);
+  box-shadow: none;
+}
+.matchTabs button:hover,
+.matchTabs button[aria-pressed='true'] {
+  color: var(--aqua);
+}
+.matchTabs .pickTab {
+  color: var(--butter);
+}
+.matchTabs button[aria-pressed='true']::after {
+  transform: scaleX(1);
+}
+.nextTabs {
+  position: absolute;
+  right: 0;
+  top: 3px;
+  background: var(--coal);
+  border-radius: 0;
+  width: 36px;
+  box-shadow: -12px 0 16px var(--coal);
+}
+.panelArea {
+  margin-top: var(--gap);
+  min-width: 0;
+}
+.liveColumns {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1.98fr) minmax(315px, 1fr);
+  align-items: start;
+}
+.miniScore {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 20px;
+  border-radius: 18px;
+  background: var(--aqua);
+  color: var(--ink);
+}
+.miniScore button {
+  margin-left: auto;
+  text-decoration: underline;
+}
+nav .askNav {
+  color: var(--lavender);
+  background: #342f48;
+}
+nav .askNav[aria-current] {
+  background: var(--lavender);
+  color: var(--ink);
+}
+nav .askNav svg {
+  fill: currentColor;
+}
+.paper {
+  background: var(--cream);
+  color: var(--ink);
+  padding: var(--pad);
+}
+.paper h3 {
+  font-size: 18px;
+  margin: 20px 0 8px;
+}
+.paper .hint,
+.hint {
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.55;
+  margin-top: 10px;
+}
+.paper a,
+.credit {
+  color: var(--accent);
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.paper .flag {
+  width: 33px;
+}
+.bar {
+  min-height: 80px;
+}
+/* Fixed geometry independent of the delivery */
+.scoreboard .stadium {
+  height: 256px;
+  padding: 22px 32px;
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.scoreboard .teams {
+  margin: 0;
+  gap: 10px;
+  height: 126px;
+  grid-template-rows: 84px 32px;
+}
+.scoreboard .team {
+  white-space: nowrap;
+  flex-wrap: nowrap;
+}
+.scoreboard .team > span {
+  white-space: nowrap;
+}
+.scoreboard .outlook {
+  line-height: 1.2;
+}
+.scoreboard .activeTeam strong span {
+  width: 0.59em;
+  min-width: 0;
+}
+.scoreboard .overStrip {
+  height: 76px;
+  padding-inline: 30px;
+  gap: 12px;
+}
+.overBalls .token {
+  flex-shrink: 0;
+}
+.scoreboard .rates span {
+  white-space: nowrap;
+}
+.token.token-4 {
+  background: #ffdc32;
+  color: #171a1d;
+}
+.token.token-6 {
+  background: #ff8b24;
+  color: #171a1d;
+}
+.token.token-W {
+  background: #c82031;
+  color: white;
+}
+.token:is(.token-Wd, .token-3Wd, .token-Lb, .token-2B, .token-3B) {
+  background: white;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px #171a1d35;
+}
+.token:is(.token-Nb, .token-Nb6) {
+  background: rgb(240, 191, 76);
+  color: var(--ink);
+}
+.players {
+  height: 86px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid #414b4e;
+  align-items: center;
+  padding: 0 24px;
+  background: #1e2527;
+}
+.players > div {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+.players > div + div {
+  border-left: 1px solid #414b4e;
+}
+.portrait {
+  width: 44px;
+  height: 44px;
+  transition: opacity 0.24s;
+}
+.isOut .portrait {
+  opacity: 0.34;
+}
+.players b,
+.players small {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  white-space: nowrap;
+}
+.players b {
+  font-size: 17px;
+  font-weight: 600;
+}
+.players em {
+  color: var(--aqua);
+  font-style: normal;
+}
+.players > div > div {
+  min-width: 0;
+}
+.players b span,
+.rankName,
+.chatCopy b {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.players small {
+  color: var(--pale);
+  font-size: 15px;
+}
+.feedHeading .pause {
+  margin-left: auto;
+}
+.feedHeading {
+  gap: 12px;
+  padding-top: 20px;
+}
+.deliveries:focus-visible {
+  outline-offset: -4px;
+  box-shadow: none;
+}
+.deliveries .time small {
+  display: block;
+  line-height: 1.15;
+}
+.fullFeed .deliveries {
+  max-height: none;
+}
+.pulse {
+  padding: 24px;
+  background: var(--graphite);
+}
+.pulse > strong {
+  display: block;
+  font-size: 36px;
+  margin: 12px 0 2px;
+  letter-spacing: -0.03em;
+}
+.pulse > strong small {
+  font-size: 17px;
+  letter-spacing: normal;
+  font-weight: 500;
+}
+.pulse p,
+.pulse small {
+  color: var(--pale);
+}
+.pulse button {
+  margin-top: 14px;
+  color: var(--aqua);
+  font-size: 15px;
+}
+.recentRuns {
+  display: flex;
+  margin-top: 18px;
+  gap: 14px;
+}
+.recentRuns div {
+  display: grid;
+  gap: 5px;
+  text-align: center;
+  flex: 1;
+  max-width: 46px;
+  font-size: 14px;
+}
+.recentRuns i {
+  display: block;
+  height: 64px;
+  background: var(--aqua);
+  border-radius: 6px;
+  transform-origin: bottom;
+  transition: transform 0.2s;
+}
+.recentRuns div:last-child i {
+  background: var(--butter);
+}
+.pickZone {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(300px, 0.85fr) minmax(0, 1.15fr);
+  align-items: start;
+}
+.pickZone .predict {
+  display: block;
+}
+.pickZone .ranges {
+  margin-bottom: 12px;
+}
+.ranges button[aria-pressed='true'] {
+  animation: choice 0.2s ease-out;
+}
+@keyframes choice {
+  from {
+    transform: scale(0.94);
+  }
+}
+.chat {
+  max-width: 850px;
+  margin-inline: auto;
+}
+.chat .messages {
+  height: clamp(180px, 47dvh, 580px);
+  max-height: none;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+.chat .noMessages {
+  height: 100%;
+}
+.chat .message {
+  padding: 14px 0;
+}
+.chat .message + .message {
+  border-top: 1px solid #394146;
+}
+.chatCopy {
+  min-width: 0;
+  flex: 1;
+}
+.chatCopy b {
+  display: inline-block;
+  max-width: 60%;
+  vertical-align: middle;
+}
+.chatCopy .removed {
+  font-style: italic;
+  color: var(--pale);
+}
+.chatCopy .chatRank {
+  display: flex;
+  align-items: center;
+  color: var(--butter);
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.removeMessage {
+  margin-top: -8px;
+  color: var(--pale);
+}
+.deleteConfirm {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.deleteConfirm button:first-child {
+  color: #ffafa9;
+}
+.rankings th,
+.rankings td {
+  padding-block: 12px;
+}
+.rankings tr.you .rankName {
+  font-weight: 750;
+}
+.rankName {
+  min-width: 0;
+  display: block;
+}
+.rankings tr.you .fanName::after {
+  content: 'You';
+  background: var(--ink);
+  color: white;
+  border-radius: 7px;
+  padding: 3px 5px;
+  font-size: 10px;
+}
+.rankings td:nth-child(2) {
+  max-width: 0;
+}
+.rankings tbody tr:first-child {
+  background: var(--butter);
+}
+.rankings .initials {
+  box-shadow: inset 0 0 0 1px #121b2033;
+}
+.modal[data-sheet='Leaderboard'] {
+  padding-inline: 20px;
+}
+.result.thinking {
+  position: relative;
+  overflow: hidden;
+}
+.result.thinking p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.result.thinking i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  width: 50%;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #5f58dc, #168465, #be4687);
+  animation: thinking 1.1s ease-in-out infinite alternate;
+}
+.result.thinking svg {
+  color: #5147ab;
+  animation: orbit 1.6s ease-in-out infinite;
+}
+.result.blocked {
+  background: #ffe3d9;
+}
+@keyframes thinking {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes orbit {
+  50% {
+    transform: rotate(24deg) scale(1.15);
+  }
+}
+/* Match records */
+.infoGrid {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.infoGrid dl > div {
+  display: grid;
+  grid-template-columns: 32% minmax(0, 1fr);
+  gap: 8px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.infoGrid dt {
+  color: var(--muted);
+}
+.infoGrid dd {
+  margin: 0;
+  font-weight: 550;
+}
+.infoGrid dl {
+  margin: 12px 0;
+}
+.infoGrid .terms {
+  grid-column: 1/-1;
+}
+.infoGrid .terms p {
+  margin-top: 10px;
+}
+.news a {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.lineup {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+}
+.lineup li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+}
+.lineup .portrait {
+  width: 36px;
+  height: 36px;
+}
+.lineup li small:first-child {
+  width: 20px;
+  color: var(--muted);
+}
+.lineup li small:last-child {
+  margin-left: auto;
+  color: var(--accent);
+}
+.groupTable tbody tr:nth-child(-n + 2) {
+  background: #bfead7;
+}
+.groupTable td:nth-child(5) {
+  font-weight: 700;
+}
+.analysis .keyMoments {
+  margin-top: 20px;
+}
+.moment {
+  display: grid;
+  grid-template-columns: 80px 40px 1fr;
+  gap: 10px;
+  align-items: center;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.overDetails summary {
+  cursor: pointer;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.overDetails .tokens {
+  justify-content: flex-start;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.overDetails p {
+  padding: 12px;
+  background: #eee9d9;
+}
+.overDetails p b {
+  margin-right: 8px;
+}
+/* Charts */
+.graphs {
+  max-width: 1000px;
+  margin: auto;
+}
+.graphHead,
+.switch,
+.legend,
+.axisRead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.graphHead {
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+.switch {
+  gap: 6px;
+}
+.switch button {
+  padding: 8px 16px;
+  background: #eee9db;
+  border-radius: 26px;
+  font-size: 15px;
+}
+.switch button[aria-pressed='true'] {
+  background: var(--accent);
+  color: white;
+}
+.legend,
+.axisRead {
+  gap: 16px;
+  margin: 16px 0;
+  font-size: 15px;
+}
+.legend .switch,
+.axisRead button {
+  margin-left: auto;
+}
+.legend select {
+  max-width: 100%;
+}
+.axisRead {
+  background: #efeada;
+  padding: 4px 16px;
+  border-radius: 15px;
+}
+.axisRead button {
+  font-size: 14px;
+  color: var(--accent);
+}
+.plot,
+.wheel svg {
+  display: block;
+  width: 100%;
+  max-width: 770px;
+  margin: auto;
+  cursor: crosshair;
+  touch-action: pan-y;
+  overflow: visible;
+}
+.plot text,
+.wheel text {
+  font-size: 15px;
+  fill: #293839;
+  font-weight: 500;
+}
+.graphs input[type='range'] {
+  width: 100%;
+  padding: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+  display: block;
+}
+.stands button {
+  display: grid;
+  width: 100%;
+  text-align: left;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 16px;
+  margin: 12px 0;
+  background: #f1ebd9;
+}
+.stands i,
+.stands small {
+  grid-column: 1/-1;
+}
+.stands i,
+.stands i span {
+  background: #d7dbce;
+  border-radius: 10px;
+  display: block;
+  height: 12px;
+}
+.stands i span {
+  transform-origin: left;
+  transition: transform 0.22s;
+}
+.wheel {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 24px;
+  align-items: center;
+}
+.wheel svg {
+  max-width: 420px;
+}
+.wheel text {
+  font-size: 12px;
+}
+.ray {
+  cursor: pointer;
+}
+@media (max-width: 1140px) {
+  .scoreboard .stadium {
+    height: 236px;
+    padding-inline: 26px;
+  }
+  .scoreboard .teams {
+    height: 112px;
+    grid-template-rows: 72px 30px;
+  }
+  .scoreboard .overStrip {
+    padding-inline: 20px;
+  }
+  .rates {
+    gap: 12px;
+  }
+  .rates span + span {
+    padding-left: 12px;
+  }
+  .rates span {
+    gap: 6px;
+    font-size: 14px;
+  }
+  .rates b {
+    font-size: 18px;
+  }
+  .players {
+    height: 76px;
+  }
+}
+@media (max-width: 960px) {
+  .inningsLabel {
+    display: none;
+  }
+  .scoreboard .stadium {
+    height: 222px;
+    padding: 20px 24px;
+  }
+  .scoreboard .teams {
+    height: 106px;
+    grid-template-rows: 67px 29px;
+  }
+  .scoreboard .overStrip {
+    height: 98px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: 17px 17px 32px;
+    gap: 0 18px;
+    padding: 13px 24px 15px;
+  }
+  .scoreboard .overBalls {
+    display: contents;
+  }
+  .scoreboard .tokens {
+    grid-area: 1/2/3/3;
+    justify-content: space-between;
+    gap: 3px;
+  }
+  .scoreboard .overBalls > b {
+    grid-area: 1/1;
+  }
+  .scoreboard .overTotal {
+    grid-area: 2/1;
+  }
+  .scoreboard .rates {
+    grid-area: 3/1/4/3;
+    width: 100%;
+    justify-content: space-between;
+    align-self: end;
+  }
+  .rates span + span {
+    border-left: none;
+    padding-left: 0;
+  }
+  .scoreboard .overBalls .token {
+    width: 31px;
+    font-size: 14px;
+  }
+  .scoreboard .overBalls :is(.token-Nb6, .token-3Wd) {
+    font-size: 11px;
+  }
+  .players {
+    padding: 0 10px;
+  }
+  .pulse {
+    padding: 18px;
+  }
+  .pickZone {
+    grid-template-columns: 1fr;
+  }
+  .liveColumns {
+    grid-template-columns: 1fr;
+  }
+  .pulseRail {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 740px) {
+  .bar {
+    min-height: 68px;
+  }
+  nav a,
+  nav button,
+  nav .askNav {
+    border-radius: 14px;
+  }
+  nav [aria-current]::before {
+    display: none;
+  }
+  nav [aria-current] {
+    background: #30464a;
+    color: var(--aqua);
+  }
+  nav .askNav,
+  nav .askNav[aria-current] {
+    color: var(--ink);
+    background: var(--lavender);
+  }
+  nav .askNav[aria-current] {
+    box-shadow: inset 0 0 0 3px #8559d7;
+  }
+  .matchTabs {
+    gap: clamp(7px, 10vw - 30px, 14px);
+  }
+  .matchTabs button {
+    min-width: 44px;
+    font-size: 14px;
+  }
+  .sectionStrip {
+    margin-bottom: 12px;
+  }
+  .scoreboard .stadium {
+    height: 210px;
+    padding: 18px;
+  }
+  .scoreboard .teams {
+    height: 94px;
+    grid-template-rows: 56px 28px;
+  }
+  .players {
+    height: 72px;
+  }
+  .players > div {
+    gap: 6px;
+  }
+  .players b {
+    font-size: 15px;
+  }
+  .players small {
+    font-size: 13px;
+  }
+  .portrait {
+    width: 34px;
+    height: 34px;
+  }
+  .infoGrid,
+  .wheel {
+    grid-template-columns: 1fr;
+  }
+  .pulseRail {
+    display: none;
+  }
+  .chat .messages {
+    height: clamp(120px, 50dvh, 440px);
+  }
+  .chat {
+    margin-top: var(--gap);
+  }
+  .pickZone .predict .primary svg {
+    display: inline;
+  }
+  .pickZone .predict .primary {
+    font-size: 15px;
+  }
+  .paper {
+    font-size: 15px;
+  }
+  .plot text {
+    font-size: 18px;
+  }
+  .switch button {
+    font-size: 14px;
+    padding: 8px 12px;
+  }
+  .legend,
+  .axisRead {
+    font-size: 14px;
+    gap: 8px;
+  }
+  .axisRead {
+    padding: 5px 10px;
+  }
+  .wheel svg {
+    max-width: 320px;
+  }
+  .wheel h3 {
+    margin-top: 0;
+  }
+}
+@media (max-width: 590px) {
+  .scoreboard .stadium {
+    height: 210px;
+    padding: 14px 16px 0;
+  }
+  .scoreboard .fixture {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+  .inningsLabel {
+    display: none;
+  }
+  .scoreboard .teams {
+    height: 111px;
+    grid-template-rows: 80px 22px;
+    gap: 9px;
+  }
+  .scoreboard .outlook {
+    margin: 0 -16px;
+    padding: 0 16px;
+    min-height: 40px;
+    align-self: stretch;
+  }
+  .scoreboard .batter {
+    max-height: calc(100% - 42px);
+  }
+  .scoreboard .overStrip {
+    height: 90px;
+    gap: 0 10px;
+    grid-template-rows: 17px 17px 31px;
+    padding: 11px 16px 14px;
+  }
+  .scoreboard .tokens {
+    gap: 2px;
+  }
+  .scoreboard .overBalls .token {
+    width: clamp(25px, 7vw, 31px);
+  }
+  .scoreboard .overBalls :is(.token-Wd, .token-Nb, .token-2B, .token-3B, .token-Lb) {
+    font-size: 12px;
+  }
+  .scoreboard .rates {
+    gap: 4px;
+  }
+  .rates span {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .rates b {
+    font-size: 15px;
+  }
+  .players {
+    height: 86px;
+    padding-inline: 0;
+  }
+  .players > div {
+    flex-direction: column;
+    gap: 4px;
+    text-align: center;
+  }
+  .players > div > div {
+    max-width: 95%;
+  }
+  .players b,
+  .players small {
+    justify-content: center;
+    line-height: 1.25;
+  }
+  .players b {
+    font-size: 13px;
+  }
+  .players small {
+    font-size: 12px;
+  }
+  .portrait {
+    width: 31px;
+    height: 31px;
+  }
+  .miniScore {
+    padding: 3px 12px;
+    font-size: 14px;
+    gap: 8px;
+  }
+  .miniScore button {
+    font-size: 13px;
+    gap: 4px;
+  }
+  .miniScore svg {
+    width: 15px;
+    height: 15px;
+  }
+  .feedHeading {
+    gap: 4px;
+    padding-block: 12px 3px;
+  }
+  .feedHeading .pause {
+    margin-right: 0;
+  }
+  .rankings td {
+    font-size: 13px;
+  }
+  .rankings .initials {
+    width: 23px;
+    height: 23px;
+    font-size: 10px;
+  }
+  .rankings .you .fanName::after {
+    display: none;
+  }
+  .rankings tr.you .rankName {
+    text-decoration: underline;
+  }
+  .modal[data-sheet='Leaderboard'] {
+    padding-inline: 12px;
+  }
+  .rankings th:last-child {
+    width: 16%;
+  }
+  .moment {
+    grid-template-columns: 56px 32px 1fr;
+    font-size: 14px;
+  }
+  .moment .token {
+    width: 30px;
+  }
+  .axisRead label {
+    flex-basis: 100%;
+    margin-top: 5px;
+  }
+  .legend .switch {
+    margin-left: 0;
+  }
+  .graphs .switch[aria-label='Graph type'] {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .graphs .switch[aria-label='Graph type'] button {
+    padding: 4px 2px;
+    font-size: 13px;
+    line-height: 1.22;
+  }
+  .graphHead .switch button {
+    font-size: 13px;
+    padding: 6px 10px;
+  }
+  .plot text {
+    font-size: 20px;
+  }
+  .groupTable {
+    font-size: 12px;
+  }
+}
+@media (max-width: 370px) {
+  .scoreboard .stadium {
+    height: 193px;
+    padding: 11px 12px 0;
+  }
+  .scoreboard .teams {
+    height: 103px;
+    grid-template-rows: 75px 19px;
+  }
+  .scoreboard .outlook {
+    margin-inline: -12px;
+    padding-inline: 12px;
+  }
+  .scoreboard .overStrip {
+    padding-inline: 12px;
+    column-gap: 7px;
+  }
+  .scoreboard .overBalls .token {
+    font-size: 13px;
+  }
+  .scoreboard
+    .overBalls
+    :is(.token-3Wd, .token-Nb6, .token-Wd, .token-Nb, .token-Lb, .token-2B, .token-3B) {
+    font-size: 10px;
+  }
+  .rates span {
+    font-size: 11px;
+    gap: 3px;
+  }
+  .rates b {
+    font-size: 14px;
+  }
+  .miniScore {
+    padding-inline: 7px;
+    font-size: 13px;
+    gap: 5px;
+  }
+  .miniScore .live {
+    font-size: 9px;
+    padding: 4px 6px;
+  }
+  .paper {
+    font-size: 14px;
+  }
+  .graphs .switch[aria-label='Graph type'] button {
+    font-size: 12px;
+  }
+  .graphHead h2 {
+    font-size: 16px;
+  }
+  .groupTable td,
+  .groupTable th {
+    font-size: 11px;
+  }
+  .axisRead button {
+    font-size: 13px;
+    gap: 2px;
+  }
+}
+@media (max-height: 520px) and (max-width: 740px) {
+  .chat .messages {
+    height: 26dvh;
+    min-height: 55px;
+    margin: 6px 0;
+  }
+  main:has(.chat input:focus) .miniScore {
+    display: none;
+  }
+}

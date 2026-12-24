@@ -2,9 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { fixture, type Ball, type Snapshot, type Session } from '../shared/cricket.ts'
 
 export const room = '/api/matches/demo'
-export async function api<T>(url: string, body?: object, session?: Session | null): Promise<T> {
+export async function api<T>(
+  url: string,
+  body?: object,
+  session?: Session | null,
+  method?: 'POST' | 'PATCH' | 'DELETE',
+): Promise<T> {
   const res = await fetch(url, {
-    method: body ? 'POST' : 'GET',
+    method: method ?? (body ? 'POST' : 'GET'),
     signal: AbortSignal.timeout(12000),
     headers: {
       'Content-Type': 'application/json',
@@ -15,7 +20,8 @@ export async function api<T>(url: string, body?: object, session?: Session | nul
   if (res.status === 204) return undefined as T
   const data = await res.json()
   if (!res.ok) {
-    if (session && res.status === 401) window.dispatchEvent(new Event('expired'))
+    if (session && res.status === 401)
+      window.dispatchEvent(new CustomEvent('expired', { detail: session.token }))
     throw new Error(data.error || 'Unable to complete request.')
   }
   return data
@@ -43,6 +49,18 @@ export function wicketBannersEnabled() {
   } catch {
     return true
   }
+}
+
+export function mergeChat(rows: Snapshot['chat'], incoming: Snapshot['chat']) {
+  const messages = new Map(rows.map((m) => [m.id, m]))
+  for (const m of incoming) {
+    const old = messages.get(m.id)
+    if (old?.deleted && (!m.deleted || old.userId === null)) continue
+    messages.set(m.id, m)
+  }
+  return Array.from(messages.values())
+    .sort((a, b) => a.id - b.id)
+    .slice(-60)
 }
 
 export function useLive() {
@@ -76,7 +94,6 @@ export function useLive() {
     let retry: number | undefined, watchdog: number | undefined
     function schedule() {
       if (stopped) return
-      if (stopped) return
       setWicket(null)
       setStatus(!navigator.onLine || tries > 1 ? 'Offline' : 'Reconnecting')
       window.clearTimeout(retry)
@@ -105,11 +122,13 @@ export function useLive() {
           (location.protocol === 'https:' ? 'wss://' : 'ws://') +
             location.host +
             '/ws?matchId=demo&since=' +
-            cursor.current,
+            cursor.current +
+            '&heartbeat=1',
         )
         ws = socket
         let replaying = cursor.current < newest
         let boardChanged = false
+        let namesChanged = false
         let summariesChanged = false
         const isCurrent = () => !stopped && ws === socket && socket.readyState === WebSocket.OPEN
         const resetWatchdog = () => {
@@ -119,6 +138,7 @@ export function useLive() {
         resetWatchdog()
         socket.onopen = () => {
           if (!isCurrent()) return
+          resetWatchdog()
           tries = 0
           setStatus(replaying ? 'Reconnecting' : 'Live')
           // Close the gap between the initial HTTP read and the WebSocket
@@ -128,13 +148,11 @@ export function useLive() {
               if (!isCurrent()) return
               const updates = new Map(fresh.balls.map((b) => [b.seq, b]))
               const keepBoard = boardChanged
+              const keepNames = namesChanged
               const keepSummaries = summariesChanged
               setFeed((old) => ({
                 ...old,
-                chat: [
-                  ...fresh.chat,
-                  ...old.chat.filter((m) => m.id > (fresh.chat.at(-1)?.id ?? 0)),
-                ].slice(-60),
+                chat: keepNames ? mergeChat(fresh.chat, old.chat) : mergeChat(old.chat, fresh.chat),
                 leaderboard: keepBoard ? old.leaderboard : fresh.leaderboard,
                 summaries: keepSummaries ? old.summaries : fresh.summaries,
                 balls: old.balls.map((b) => (b.source === 'ai' ? b : (updates.get(b.seq) ?? b))),
@@ -149,6 +167,7 @@ export function useLive() {
         socket.onmessage = ({ data }) => {
           if (!isCurrent()) return
           const e = JSON.parse(data)
+          if (e.type === 'heartbeat' && e.head === cursor.current) resetWatchdog()
           if (e.type === 'ball') {
             resetWatchdog()
             if (e.seq <= cursor.current) return
@@ -186,8 +205,32 @@ export function useLive() {
           if (e.type === 'chat')
             setFeed((old) => ({
               ...old,
-              chat: [...old.chat.filter((m) => m.id !== e.id), e].slice(-60),
+              chat: mergeChat(old.chat, [e]),
             }))
+          if (e.type === 'profile') {
+            namesChanged = true
+            boardChanged = true
+            window.dispatchEvent(new CustomEvent('fan-profile', { detail: e }))
+            setFeed((old) => ({
+              ...old,
+              chat: old.chat.map((m) =>
+                m.userId !== e.userId
+                  ? m
+                  : e.deleted
+                    ? {
+                        ...m,
+                        name: e.name,
+                        userId: null,
+                        deleted: true,
+                        text: 'This user deleted this message.',
+                      }
+                    : { ...m, name: e.name },
+              ),
+              leaderboard: e.deleted
+                ? old.leaderboard.filter((a) => a.id !== e.userId)
+                : old.leaderboard.map((a) => (a.id === e.userId ? { ...a, name: e.name } : a)),
+            }))
+          }
           if (e.type === 'summary') {
             summariesChanged = true
             setFeed((old) => ({

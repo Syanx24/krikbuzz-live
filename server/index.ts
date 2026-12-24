@@ -11,6 +11,7 @@ const url = local?.url || DATABASE_URL
 if (!url) throw Error('Set DATABASE_URL to a PostgreSQL connection string or use npm run local.')
 const app = await createApp({
   url,
+  interactiveOnly: Boolean(local) && process.argv.includes('--interactive-ai'),
   simulate: SIMULATOR !== 'false',
   admin: ADMIN_EMAIL && ADMIN_PASSWORD ? { email: ADMIN_EMAIL, password: ADMIN_PASSWORD } : undefined,
   redis: REDIS_URL,

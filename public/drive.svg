@@ -1,4 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300" fill="none">
+  <style>
+    #pak:target ~ [fill="#2755d7"],#pak:target ~ [fill="#2045aa"],#pak:target ~ [fill="#2244ae"]{fill:#04764c}
+    #pak:target ~ [fill="#396df1"],#pak:target ~ [fill="#4879f4"],#pak:target ~ [fill="#4b86ff"]{fill:#12a956}
+    #pak:target ~ [fill="#163797"],#pak:target ~ [fill="#173380"],#pak:target ~ [fill="#244e83"]{fill:#005239}
+    #pak:target ~ [fill="#132e48"],#pak:target ~ [fill="#142d50"]{fill:#023e32}
+    #pak:target ~ [fill="#ff9959"],#pak:target ~ [fill="#ff9c55"],#pak:target ~ [fill="#ff9d57"]{fill:#cced58}
+  </style>
+  <g id="pak"/>
   <!-- The oval and sight lines -->
   <path d="M2 300Q319 239 490 0H640V300" fill="#65d6ca"/>
   <path d="M111 300Q398 218 548 0M310 300Q508 216 626 0" stroke="#c5f8de" stroke-width="2"/>

@@ -22,11 +22,31 @@ test('Melbourne final over, winning single and next loop stay on the same live p
     const outlook = page.locator('.outlook')
     await expect(outlook).toHaveText('India need 16 runs from 6 balls')
     await expect(page.locator('.opponent')).toContainText('159/8')
-    for (let i = 0; i < 8; i++) await app.tick()
+    await expect(page.locator('.tokens .token-6').first()).toHaveCSS(
+      'background-color',
+      'rgb(255, 139, 36)',
+    )
+    const height = () => page.locator('.scoreboard').evaluate((el) => el.clientHeight)
+    const initialHeight = await height()
+    for (let i = 0; i < 8; i++) {
+      await app.tick()
+      await expect(page.locator('.tokens .token:not(.token-empty)')).toHaveCount(i + 1)
+      if (i === 0) await expect(page.locator('.players .isOut')).toContainText('Out')
+      expect(await height()).toBe(initialHeight)
+    }
     await expect(outlook).toHaveText('India need 1 run from 1 ball')
     await app.tick()
     await expect(outlook).toHaveText('India won by 4 wickets on the final ball')
+    expect(await height()).toBe(initialHeight)
     await expect(page.locator('.activeTeam strong')).toHaveText('160/6')
+    for (const [kind, color] of Object.entries({
+      W: 'rgb(200, 32, 49)',
+      Wd: 'rgb(255, 255, 255)',
+      Nb6: 'rgb(240, 191, 76)',
+      '3B': 'rgb(255, 255, 255)',
+    })) {
+      await expect(page.locator('.tokens .token-' + kind).first()).toHaveCSS('background-color', color)
+    }
     await expect(page.locator('.tokens .token')).toHaveCount(9)
     await expect(page.locator('.deliveries li').first()).toContainText('Ashwin')
     for (const width of [320, 390, 768, 1024, 1440]) {
@@ -47,9 +67,33 @@ test('Melbourne final over, winning single and next loop stay on the same live p
         }),
       ).toBe(true)
     }
-    await page.getByRole('button', { name: 'Analysis' }).click()
-    await expect(page.locator('.chart [role=img]')).toHaveCount(20)
-    await expect(page.locator('.chart [role=img]').last()).toHaveAccessibleName('Over 20, 16 runs')
+    await expect(page.locator('.rates')).toContainText('+0.05')
+    const section = (name: string) =>
+      page.locator('.matchTabs').getByRole('button', { name, exact: true }).click()
+    await section('Graphs')
+    const chart = (name: string) =>
+      page.locator('.graphs').getByRole('button', { name, exact: true }).click()
+    const value = page.locator('.axisRead')
+    await expect(value).toContainText('IND 160/6')
+    await chart('Run rate')
+    await expect(value).toContainText('IND 8.00')
+    await chart('Overs')
+    await chart('IND')
+    await expect(page.locator('.plot rect')).toHaveCount(20)
+    await expect(value).toContainText('Over 20')
+    await expect(value).toContainText('IND 16 runs')
+    await chart('Win probability')
+    await chart('Line')
+    await expect(value).toContainText('IND 100%')
+    await chart('Partnerships')
+    await expect(page.locator('.stands')).toContainText('113 (78)')
+    await chart('Wagon wheel')
+    await expect(page.locator('.ray')).toHaveCount(15)
+    await chart('PAK')
+    await expect(page.locator('.ray')).toHaveCount(18)
+    await chart('6s')
+    await expect(page.locator('.ray')).toHaveCount(6)
+    await section('Highlights')
     await expect(page.locator('.analysis section').first().locator('li')).toHaveCount(3)
     await expect(page.locator('.analysis section').first()).toContainText('India won by 4 wickets')
     await page.setViewportSize({ width: 320, height: 740 })
@@ -62,6 +106,7 @@ test('Melbourne final over, winning single and next loop stay on the same live p
     await app.tick()
     await expect(outlook).toContainText('Pakistan batting first')
     await expect(page.locator('.activeTeam strong')).toHaveText('0/0')
+    await expect(page.locator('.batter')).toHaveAttribute('src', '/drive.svg#pak')
     await expect(page.locator('.cardTable')).toContainText('Mohammad Rizwan')
 
     // A fan who left the scores level must see the win before the new game.

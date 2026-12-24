@@ -14,7 +14,10 @@ export function cursor(raw: unknown, fallback = 0) {
 // Batch replay readers independently. Re-read storage on a gap, including lost Redis events.
 export async function hub(server: Server, db: Store, url?: string) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: false })
-  const clients = new Map<WebSocket, { seq: number; alive: boolean; reading: boolean }>()
+  const clients = new Map<
+    WebSocket,
+    { seq: number; alive: boolean; reading: boolean; heartbeat: boolean }
+  >()
   let high = (await db.last())?.seq ?? 0
   const origin = randomUUID()
   let relay: (data: string) => void = () => {}
@@ -77,9 +80,10 @@ export async function hub(server: Server, db: Store, url?: string) {
     cachedBoard = async (seq) => {
       const key = channel + ':board:' + seq
       const value = await pub.get(key).catch(() => null)
-      if (value) return JSON.parse(value)
+      if (value) return db.withCurrentNames(JSON.parse(value))
       const entries = await db.leaderboard()
-      await pub.setEx(key, 10, JSON.stringify(entries)).catch(() => {})
+      const scores = entries.map(({ name, ...score }) => score)
+      await pub.setEx(key, 10, JSON.stringify(scores)).catch(() => {})
       return entries
     }
     const subscription = connecting
@@ -121,7 +125,12 @@ export async function hub(server: Server, db: Store, url?: string) {
       const seq = cursor(target.searchParams.get('since'), high)
       if (seq > high) throw new Error()
       wss.handleUpgrade(req, socket, head, (ws) => {
-        clients.set(ws, { seq, alive: true, reading: false })
+        clients.set(ws, {
+          seq,
+          alive: true,
+          reading: false,
+          heartbeat: target.searchParams.get('heartbeat') === '1',
+        })
         ws.on('pong', () => {
           const state = clients.get(ws)
           if (state) state.alive = true
@@ -143,6 +152,10 @@ export async function hub(server: Server, db: Store, url?: string) {
       }
     }
   }, 20000)
+  // Browser JS cannot observe ws.ping(). Confirm an unchanged durable head
+  // during a pause, only to clients that requested an application heartbeat.
+  let lastCheck = Date.now()
+  let checkedSeq = high
   let repairing = false
   const repair = setInterval(async () => {
     if (!clients.size || repairing) return
@@ -150,7 +163,23 @@ export async function hub(server: Server, db: Store, url?: string) {
     try {
       const current = await db.current()
       high = Math.max(high, current.seq)
-      for (const ws of clients.keys()) void catchUp(ws)
+      const now = Date.now()
+      const idle = checkedSeq === high && now - lastCheck >= 4000
+      if (idle || checkedSeq !== high) {
+        lastCheck = now
+        checkedSeq = high
+      }
+      for (const [ws, state] of clients) {
+        void catchUp(ws)
+        if (
+          idle &&
+          state.heartbeat &&
+          ws.readyState === WebSocket.OPEN &&
+          state.seq === high &&
+          !ws.bufferedAmount
+        )
+          ws.send(JSON.stringify({ type: 'heartbeat', head: high }))
+      }
     } catch {
       /* Retry the durable cursor on the next tick. */
     } finally {

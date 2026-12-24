@@ -1,11 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ChevronDown, MapPin, Pause, Play, Radio, Sparkles, WifiOff } from 'lucide-react'
+import { ChevronDown, Pause, Play, Radio, Sparkles, WifiOff } from 'lucide-react'
 import {
   card,
   describe,
   teams,
   result,
-  fixture,
   maxOvers,
   overs,
   onStrike,
@@ -15,7 +14,7 @@ import {
 } from '../shared/cricket.ts'
 import type { Connection } from './live.ts'
 
-function Flag({ india }: { india: boolean }) {
+export function Flag({ india }: { india: boolean }) {
   return india ? (
     <svg className="flag" aria-hidden viewBox="0 0 36 24">
       <path fill="#ff9933" d="M0 0h36v24H0z" />
@@ -43,7 +42,7 @@ function Flag({ india }: { india: boolean }) {
   )
 }
 
-function Token({ outcome }: { outcome?: Outcome }) {
+export function Token({ outcome }: { outcome?: Outcome }) {
   return (
     <span
       role="img"
@@ -109,6 +108,98 @@ function Score({ ball, liveSeq }: { ball: Ball; liveSeq?: number }) {
   )
 }
 
+export function Portrait({
+  name,
+  india,
+  bowler = false,
+}: {
+  name: string
+  india: boolean
+  bowler?: boolean
+}) {
+  const seed = Array.from(name).reduce((n, c) => n + c.charCodeAt(0), 0)
+  const skin = ['#f4ae81', '#d98655', '#b86946', '#e8996c'][seed % 4]
+  const kit = india ? '#2162ce' : '#07804c'
+  const dark = india ? '#12295e' : '#034833'
+  const trim = india ? '#ff9a4c' : '#dfef68'
+  return (
+    <svg aria-hidden className="portrait" data-kit={india ? 'IND' : 'PAK'} viewBox="0 0 48 48">
+      <rect width="48" height="48" rx="24" fill={india ? '#c8e0ff' : '#b3efd1'} />
+      <path fill={kit} d="M4 37Q8 32 19 31H29Q40 32 44 37Q25 59 4 37" />
+      <path fill={dark} d="M14 32L24 43 34 32 27 30H21Z" />
+      <path stroke={trim} d="M6 36L13 33M42 36L35 33" strokeWidth="2" />
+      <path fill={skin} d="M20 27H28V33L24 38L20 33Z" />
+      <rect x="13" y="9" width="22" height="23" rx="11" fill={skin} />
+      <path d="M13 18Q11 6 24 5Q36 4 35 19L31 13Q25 16 17 13Z" fill="#1b2633" />
+      <path
+        fill={dark}
+        d={
+          bowler ? 'M11 14Q13 3 24 3T36 14Z' : 'M10 20V15Q10 2 24 2Q38 2 38 15V20L34 22L32 14H16L14 22Z'
+        }
+      />
+      <path d="M11 14Q22 9 37 14L39 16H10Z" fill={kit} />
+      <circle cx="24" cy="8" r="2.3" fill={trim} />
+      <g fill="#202332">
+        <circle cx="20" cy="20" r="1.25" />
+        <circle cx="28" cy="20" r="1.25" />
+        {seed % 3 !== 0 && <path d="M14 21L18 25Q24 23 30 25L34 21Q33 33 24 33T14 21" />}
+      </g>
+      <path
+        d="M21 26Q24 28 27 26"
+        fill="none"
+        stroke="#fff5d9"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+      {!bowler && (
+        <path d="M12 18L16 31H32L36 18M14 23H34" stroke="#14293e" strokeWidth="1.25" fill="none" />
+      )}
+    </svg>
+  )
+}
+
+function Players({ balls }: { balls: Ball[] }) {
+  const b = balls.at(-1)!
+  const stats = card(balls.filter((x) => x.innings === b.innings))
+  const facing = onStrike(b)
+  const names = b.wicket || b.endInnings ? [b.batter, b.partner] : [facing.batter, facing.partner]
+  const bowler = stats.bowlers.find((p) => p.name === b.bowler)!
+  const short = (name: string) => name.split(' ').at(-1)
+  return (
+    <div className="players" aria-label="Current players">
+      {names.map((name) => {
+        const p = stats.batters.find((player) => player.name === name)!
+        const active = !b.endInnings && !p.out && name === facing.batter
+        return (
+          <div key={name} title={name} className={p.out ? 'isOut' : ''}>
+            <Portrait name={name} india={b.innings === 2} />
+            <div>
+              <b>
+                <span>{short(name)}</span>
+                {active && <em aria-label="On strike">*</em>}
+              </b>
+              <small>
+                {p.runs} ({p.balls}){p.out && ' · Out'}
+              </small>
+            </div>
+          </div>
+        )
+      })}
+      <div className={b.endOver ? 'isOut' : ''} title={b.bowler}>
+        <Portrait name={b.bowler} india={b.innings === 1} bowler />
+        <div>
+          <b>
+            <span>{short(b.bowler)}</span>
+          </b>
+          <small>
+            {bowler.wickets}/{bowler.runs} ({overs(bowler.balls)})
+          </small>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function Scoreboard({
   balls,
   status,
@@ -125,10 +216,19 @@ export function Scoreboard({
       ? ((b.target - b.score.runs) * 6) / (maxOvers * 6 - b.score.legalBalls)
       : null
   const other = b.innings === 1 ? null : balls.findLast((x) => x.innings === 1)
+  const nrr =
+    other && b.score.legalBalls
+      ? (6 * b.score.runs) / b.score.legalBalls - (6 * other.score.runs) / other.score.legalBalls
+      : null
   return (
     <section className="scoreboard panel" aria-label="Live scoreboard">
       <div className="stadium">
-        <img className="batter" src="/drive.svg" fetchPriority="high" alt="" />
+        <img
+          className="batter"
+          src={b.innings === 1 ? '/drive.svg#pak' : '/drive.svg'}
+          fetchPriority="high"
+          alt=""
+        />
         <div className="fixture">
           <span className={'live ' + (status === 'Live' ? '' : 'waiting')}>
             {status === 'Live' ? <i /> : <WifiOff size={13} />}
@@ -136,9 +236,7 @@ export function Scoreboard({
           </span>
           <span>T20 World Cup · Super 12</span>
           <span className="replay">Replay</span>
-          <span className="venue">
-            <MapPin size={15} /> {fixture.venue} · 23 Oct 2022
-          </span>
+          <span className="replay inningsLabel">{b.innings === 1 ? '1st innings' : '2nd innings'}</span>
         </div>
         <div className="teams" aria-live="polite" aria-atomic="true">
           <div className="team activeTeam">
@@ -187,6 +285,10 @@ export function Scoreboard({
           <span>
             <abbr title="Current run rate">CRR</abbr> <b>{b.score.runRate.toFixed(2)}</b>
           </span>
+          <span title="Batting side’s provisional net run rate for this match">
+            <abbr title="Match net run rate">NRR</abbr>
+            <b>{nrr === null ? '—' : (nrr > 0 ? '+' : '') + nrr.toFixed(2)}</b>
+          </span>
           {required !== null ? (
             <span>
               <abbr title="Required run rate">RRR</abbr> <b>{required.toFixed(2)}</b>
@@ -205,11 +307,12 @@ export function Scoreboard({
           )}
         </div>
       </div>
+      <Players balls={balls} />
     </section>
   )
 }
 
-function Scorecard({ balls }: { balls: Ball[] }) {
+export function Scorecard({ balls }: { balls: Ball[] }) {
   const [selected, select] = useState<number>()
   const innings = selected ?? balls.at(-1)!.innings
   const data = balls.filter((b) => b.innings === innings)
@@ -302,34 +405,11 @@ function Scorecard({ balls }: { balls: Ball[] }) {
   )
 }
 
-function Analysis({ feed }: { feed: Snapshot }) {
+export function Recaps({ feed }: { feed: Snapshot }) {
   const b = feed.balls.at(-1)!
-  const overs = feed.balls.filter((x) => x.innings === b.innings && (x.endOver || x === b))
-  const max = Math.max(10, ...overs.map((x) => x.overRuns))
+  const events = feed.balls.filter((x) => x.wicket || x.batRuns >= 4).reverse()
   return (
-    <div className="analysis">
-      <h3>Runs per over · {teams[b.innings - 1].code}</h3>
-      <div className="chart">
-        {overs.map((x) => (
-          <div
-            key={b.game + '-' + b.innings + '-' + x.over}
-            role="img"
-            aria-label={
-              'Over ' +
-              x.over +
-              ', ' +
-              x.overRuns +
-              (x.overRuns === 1 ? ' run' : ' runs') +
-              (x.endOver ? '' : ', in progress')
-            }
-          >
-            <b>{x.overRuns}</b>
-            <i style={{ transform: 'scaleY(' + Math.max(0.015, x.overRuns / max) + ')' }} />
-            <span>{x.over}</span>
-          </div>
-        ))}
-      </div>
-      <p className="axis">Over number{!b.endOver && ' · Last over in progress'}</p>
+    <div className="analysis panel matchFeed">
       <h3>Innings highlights</h3>
       {!feed.summaries.length && <p>Three highlights will appear after the first innings.</p>}
       {feed.summaries.map((s) => (
@@ -345,32 +425,23 @@ function Analysis({ feed }: { feed: Snapshot }) {
           </ul>
         </section>
       ))}
-      <p className="matchCredit">
-        23 October 2022 · Melbourne Cricket Ground
-        <br />
-        Delivery data adapted from{' '}
-        <a href="https://cricsheet.org/downloads/" target="_blank" rel="noreferrer">
-          Cricsheet
-        </a>{' '}
-        ·{' '}
-        <a href="https://opendatacommons.org/licenses/by/1-0/" target="_blank" rel="noreferrer">
-          ODC-By 1.0
-        </a>
-      </p>
+
+      <h3 className="keyMoments">Wickets and boundaries</h3>
+      {events.length === 0 && <p>No big moments yet.</p>}
+      {events.map((x) => (
+        <div className="moment" key={x.seq}>
+          <small>
+            {teams[x.innings - 1].code} {x.over - 1}.{x.ball}
+          </small>
+          <Token outcome={x.outcome} />
+          <span>{x.commentary}</span>
+        </div>
+      ))}
     </div>
   )
 }
 
-export function MatchFeed({
-  feed,
-  offline,
-  liveSeq,
-}: {
-  feed: Snapshot
-  offline: boolean
-  liveSeq?: number
-}) {
-  const [view, change] = useState(offline ? 'Scorecard' : 'Commentary')
+export function MatchFeed({ feed, full, liveSeq }: { feed: Snapshot; full: boolean; liveSeq?: number }) {
   const [filter, setFilter] = useState('All balls')
   const [paused, pause] = useState<Ball[]>()
   const list = useRef<HTMLOListElement>(null)
@@ -396,81 +467,66 @@ export function MatchFeed({
     .reverse()
   return (
     <section className="panel matchFeed" aria-label="Match details">
-      <div className="tabs">
-        {['Commentary', 'Scorecard', 'Analysis'].map((name) => (
-          <button key={name} aria-pressed={view === name} onClick={() => change(name)}>
-            {name}
-          </button>
-        ))}
-        {view === 'Commentary' && (
-          <button
-            className="icon pause"
-            title={paused ? 'Resume commentary' : 'Pause commentary'}
-            aria-label={paused ? 'Resume commentary' : 'Pause commentary'}
-            onClick={() => pause(paused ? undefined : feed.balls)}
+      <div className="feedHeading">
+        <h2>
+          <Radio />
+          {full ? 'Full commentary' : 'Ball by ball'}
+        </h2>
+        <button
+          className="icon pause"
+          aria-label={paused ? 'Resume commentary' : 'Pause commentary'}
+          title={paused ? 'Resume commentary' : 'Pause commentary'}
+          onClick={() => pause(paused ? undefined : feed.balls)}
+        >
+          {paused ? <Play /> : <Pause />}
+        </button>
+        <label className="select">
+          <select
+            aria-label="Filter commentary"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
           >
-            {paused ? <Play /> : <Pause />}
-          </button>
-        )}
+            <option>All balls</option>
+            <option>Boundaries</option>
+            <option>Wickets</option>
+          </select>
+          <ChevronDown size={15} />
+        </label>
       </div>
-      {view === 'Commentary' ? (
-        <>
-          <div className="feedHeading">
-            <h2>
-              <Radio /> Ball by ball
-            </h2>
-            <label className="select">
-              <select
-                aria-label="Filter commentary"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-              >
-                <option>All balls</option>
-                <option>Boundaries</option>
-                <option>Wickets</option>
-              </select>
-              <ChevronDown size={15} />
-            </label>
-          </div>
-          {paused && (
-            <button className="resume" onClick={() => pause(undefined)}>
-              Commentary paused · Resume
-            </button>
-          )}
-          <ol ref={list} className="deliveries" tabIndex={0} aria-label="Ball-by-ball commentary">
-            {balls.slice(0, limit).map((b) => (
-              <li key={b.seq} data-seq={b.seq}>
-                <span className="time" aria-label={'Over ' + b.over + ', delivery ' + b.ball}>
-                  {b.over - 1}.{b.ball}
-                </span>
-                <Token outcome={b.outcome} />
-                <div>
-                  <b>
-                    {b.bowler} to {b.batter}
-                  </b>
-                  <p>
-                    {b.commentary}
-                    {b.source === 'ai' ? (
-                      <Sparkles aria-label="AI commentary" size={13} />
-                    ) : (
-                      <span className="sr-only"> Scorecard commentary</span>
-                    )}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ol>
-          {!balls.length && <p className="empty">No matching deliveries yet.</p>}
-          {balls.length > limit && (
-            <button className="more" onClick={() => setLimit(limit + 20)}>
-              Show older balls <ChevronDown size={16} />
-            </button>
-          )}
-        </>
-      ) : view === 'Scorecard' ? (
-        <Scorecard key={feed.balls[0].game} balls={feed.balls} />
-      ) : (
-        <Analysis feed={feed} />
+      {paused && (
+        <button className="resume" onClick={() => pause(undefined)}>
+          Commentary paused · Resume
+        </button>
+      )}
+      <ol ref={list} className="deliveries" tabIndex={0} aria-label="Ball-by-ball commentary">
+        {balls.slice(0, full ? balls.length : limit).map((b) => (
+          <li key={b.seq} data-seq={b.seq}>
+            <span className="time" aria-label={'Over ' + b.over + ', delivery ' + b.ball}>
+              {full && <small>{teams[b.innings - 1].code} </small>}
+              {b.over - 1}.{b.ball}
+            </span>
+            <Token outcome={b.outcome} />
+            <div>
+              <b>
+                {b.bowler} to {b.batter}
+              </b>
+              <p>
+                {b.commentary}
+                {b.source === 'ai' ? (
+                  <Sparkles aria-label="AI commentary" size={13} />
+                ) : (
+                  <span className="sr-only"> Scorecard commentary</span>
+                )}
+              </p>
+            </div>
+          </li>
+        ))}
+      </ol>
+      {!balls.length && <p className="empty">No matching deliveries yet.</p>}
+      {!full && balls.length > limit && (
+        <button className="more" onClick={() => setLimit(limit + 20)}>
+          Show older balls <ChevronDown size={16} />
+        </button>
       )}
     </section>
   )

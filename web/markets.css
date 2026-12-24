@@ -1,0 +1,163 @@
+.specials {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  margin-top: 24px;
+}
+.specialIntro h2 {
+  font-size: 23px;
+}
+.specialIntro p {
+  margin-top: 5px;
+  max-width: 65ch;
+  color: var(--pale);
+  font-size: 15px;
+}
+.specialError {
+  color: var(--coral);
+}
+.specialError button,
+.recentPicks button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.specialGrid {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: repeat(auto-fit, minmax(min(272px, 100%), 1fr));
+}
+.specialCard {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  background: var(--aqua);
+  color: var(--ink);
+  padding: 20px;
+  min-width: 0;
+}
+.specialCard.wicketPick {
+  background: #ffab96;
+}
+.specialLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 570;
+  font-size: 15px;
+}
+.specialLabel span {
+  margin-left: auto;
+  font-size: 14px;
+  font-weight: 650;
+}
+.specialLabel svg {
+  width: 20px;
+  height: 20px;
+}
+.specialCard h3 {
+  margin-bottom: auto;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.specialAnswers {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 7px;
+}
+.specialAnswers button {
+  border: 1px solid #27282277;
+  background: #fff8e885;
+  min-height: 48px;
+  line-height: 1.15;
+  padding: 4px 6px;
+  font-size: 15px;
+}
+.specialAnswers button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--cream);
+}
+.specialCard .primary:disabled:not(.savedPick) {
+  background: #36494c;
+  color: var(--cream);
+}
+.specialCard .savedPick {
+  background: #ecfff3;
+  color: var(--ink);
+}
+.recentPicks {
+  padding: 18px 22px;
+  background: var(--graphite);
+  color: var(--cream);
+}
+.recentPicks button {
+  font-size: 14px;
+  color: var(--aqua);
+}
+.recentPicks button svg {
+  width: 17px;
+}
+.recentPicks ol {
+  padding: 0;
+  list-style: none;
+}
+.recentPicks li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  padding-block: 13px;
+  border-top: 1px solid #ffffff24;
+  font-size: 15px;
+}
+.recentPicks small {
+  display: block;
+  color: var(--pale);
+  font-size: 14px;
+  margin-top: 3px;
+}
+.recentPicks li span {
+  font-weight: 650;
+  white-space: nowrap;
+}
+.recentPicks .won {
+  color: var(--aqua);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .specialAnswers button:not(:disabled):hover {
+    transform: translateY(-2px);
+    border-color: var(--ink);
+  }
+  .specialAnswers button[aria-pressed='true']:not(:disabled),
+  .specialCard .savedPick {
+    animation: pick-settle 220ms ease-out;
+  }
+  @keyframes pick-settle {
+    from {
+      transform: scale(0.96);
+      opacity: 0.8;
+    }
+    to {
+      transform: scale(1);
+      opacity: 1;
+    }
+  }
+}
+@media (max-width: 440px) {
+  .specialCard,
+  .recentPicks {
+    padding: 16px;
+  }
+  .specialCard h3,
+  .recentPicks h3 {
+    font-size: 18px;
+  }
+  .specialAnswers button {
+    font-size: 14px;
+  }
+  .specialLabel,
+  .specialIntro p {
+    font-size: 14px;
+  }
+}
