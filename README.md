@@ -57,7 +57,7 @@ Never point test tools at a service you do not control. Integration tests create
 |Area|Implementation and verification|
 |---|---|
 |M1–M5|Implemented and exercised locally with automated checks, including server-side roles, illegal balls, ordered recovery, 10/3/0 scoring, rolling chat limits and replay across compressed history. Live host verification pending.|
-|M6 and G2|Four Gemini operations with validated outputs and three highlights per innings. SDK contract tested locally with simulated responses. Genuine provider calls require a key and available quota.|
+|M6 and G2|Verified all four Gemini operations with live gemini-3.5-flash-lite replies and synthetic match data on 24 December 2026. A local integration run checked the WebSocket commentary patch, REST persistence, grounded answer, chat 201 and 422, and the three-highlight recap. Hosted verification pending.|
 |M7|Responsive UI, native dialogs, labelled controls, pause/filter, error and empty states. Automated browser journey passed locally. Physical devices and a screen-reader review remain.|
 |G1|Redis Pub/Sub and expiring standings cache exercised with two independent gateway instances and shared PostgreSQL locally.|
 |Bonus|Offline scorecard reload tested in Chrome. Web Push needs a configured HTTPS origin, permission and actual delivery verification. Voice fills the Ask field on [supported browsers](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) with microphone permission. Typed input remains available.|
@@ -66,7 +66,7 @@ Never point test tools at a service you do not control. Integration tests create
 
 Use the included Dockerfile or a long-lived Node web service. Build with `npm ci && npm run build`. Run `npm start`. Put TLS and WebSocket upgrades on the same origin, disable scale-to-zero, keep database and Redis close to the gateways, and mount secrets through the platform. Keep both gateways on the same release. The container uses the managed database and has no local persistence requirements. The Docker image and hosted deployment still need verification.
 
-Check `/api/health` and also sample `/api/matches` for sequence progress. Confirm HTTPS and WSS in an incognito window. Run the load check externally, restart a gateway, inspect replay, and run the real Gemini smoke test. Check provider costs, backup restores, egress, quota and storage. A key enables a model request for every delivery, about 35,265 requests per day before chat, Ask and recaps. Check [project quotas](https://ai.google.dev/gemini-api/docs/rate-limits) and pricing **before** starting a continuous simulator with a key. A provider outage leaves the scoreboard live with local commentary.
+Check `/api/health` and also sample `/api/matches` for sequence progress. Confirm HTTPS and WSS in an incognito window. Run the load check externally, restart a gateway, inspect replay, and run the real Gemini smoke test. Check provider costs, backup restores, egress, quota and storage. A key enables a model request for every delivery, about 35,265 requests per day before chat, Ask and recaps. To avoid unexpected usage, leave the key out of any continuously running process until you verify the account's limits. Check [project quotas](https://ai.google.dev/gemini-api/docs/rate-limits) and pricing **before** starting a continuous simulator with a key. A provider outage leaves the scoreboard live with local commentary.
 
 For Railway, [railway.json](railway.json) selects the Dockerfile, health endpoint and restart policy. Connect the web service to PostgreSQL and Redis via environment variables, keep sleep disabled, and set a public domain for HTTPS. Leave PORT to the host. Set secrets separately from the source. Verify database TLS and backups before launch. Set ARCHIVE_GAMES=true on small databases. Monitor free disk space and account usage. Deployment configuration alone does not guarantee uptime.
 
@@ -74,6 +74,6 @@ For Railway, [railway.json](railway.json) selects the Dockerfile, health endpoin
 
 - OpenAI Codex assisted with requirements analysis, design, implementation, debugging, tests, documentation and the migration to PostgreSQL, Drizzle and Gemini.
 - OpenAI image generation produced the fictional night stadium in public/stadium.webp. The flags and ball logo are vector artwork in the project.
-- Runtime AI is Google Gemini through the server SDK. The model has no SQL access. Tests use controlled replies unless the opt-in live Gemini check is explicitly run.
+- Runtime AI is Google Gemini through the server SDK. The model has no SQL access. The automated suite and CI use controlled replies. The opt-in live check uses a real key with synthetic inputs. During integration testing Gemini rejected a five-second SDK deadline. The adapter now sends a 15-second server deadline and enforces a 12-second client limit.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the event flow, data model, API and trade-offs.

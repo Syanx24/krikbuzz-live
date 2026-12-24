@@ -73,7 +73,7 @@ The server calls four Gemini tasks. No generated prose is accepted as a source o
 - **Moderation.** Local checks catch common abusive terms. Gemini reviews remaining text as untrusted input. Only an explicit ALLOW passes when the model answers. A configured provider outage pauses chat. A keyless development run uses a weaker local filter.
 - **Highlights.** Combine the final score with two distinct validated facts selected by Gemini, or a deterministic fallback. The client shows the three lines under Analysis.
 
-Each operation has separate concurrency limits and a separate backoff after errors. Calls time out after five seconds. Monitor real quota, cost and response quality. The generated elements have limited stylistic variety in exchange for predictable facts.
+Each operation has separate concurrency limits and a separate backoff after errors. The SDK sends a 15-second deadline to Google. A local abort signal stops waiting after 12 seconds. Retries inside a single request are disabled. An explicit provider safety block on chat also returns 422. Monitor real quota, cost and response quality. The generated elements have limited stylistic variety in exchange for predictable facts.
 
 ## Capacity and operations
 
