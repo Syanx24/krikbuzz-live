@@ -36,6 +36,15 @@ export function save(key: string, value: unknown) {
 }
 export type Connection = 'Live' | 'Connecting' | 'Reconnecting' | 'Offline'
 
+export function wicketBannersEnabled() {
+  try {
+    const preference = localStorage.getItem('krikbuzz:wicket-banners')
+    return preference !== 'off' && preference !== '"off"'
+  } catch {
+    return true
+  }
+}
+
 export function useLive() {
   const [feed, setFeed] = useState<Snapshot>(() => ({
     balls: read<Ball[]>('scorecard', []),
@@ -45,6 +54,17 @@ export function useLive() {
   }))
   const [status, setStatus] = useState<Connection>('Connecting')
   const [attempt, setAttempt] = useState(0)
+  const [wicket, setWicket] = useState<Ball | null>(null)
+  useEffect(() => {
+    if (!wicket) return
+    const dismiss = () => setWicket(null)
+    const timeout = window.setTimeout(dismiss, 5500)
+    document.addEventListener('visibilitychange', dismiss)
+    return () => {
+      window.clearTimeout(timeout)
+      document.removeEventListener('visibilitychange', dismiss)
+    }
+  }, [wicket])
   // A reconnect, a manual retry and an offline reload must resume at the same
   // cursor. Only a contiguous ball (or the first snapshot) may advance it.
   const cursor = useRef(feed.balls.at(-1)?.seq ?? 0)
@@ -55,6 +75,7 @@ export function useLive() {
     let retry: number | undefined, watchdog: number | undefined
     function schedule() {
       if (stopped) return
+      setWicket(null)
       setStatus(!navigator.onLine || tries > 1 ? 'Offline' : 'Reconnecting')
       window.clearTimeout(retry)
       retry = window.setTimeout(connect, Math.min(8000, 500 * 2 ** tries++))
@@ -63,7 +84,9 @@ export function useLive() {
       try {
         const snap = await api<Snapshot>(room + '/snapshot')
         if (stopped) return
-        const newest = snap.balls.at(-1)!.seq
+        const head = snap.balls.at(-1)!
+        const newest = head.seq
+        const receivedAt = performance.now()
         if (!cursor.current || newest < cursor.current) {
           cursor.current = newest
           setFeed(snap)
@@ -132,6 +155,18 @@ export function useLive() {
               return
             }
             cursor.current = e.seq
+            // A restored scorecard, historical replay and late commentary must
+            // never trigger a wicket alert. Compare elapsed time on each clock
+            // independently so the fan's device clock can differ from ours.
+            if (
+              e.wicket &&
+              e.seq > newest &&
+              !document.hidden &&
+              performance.now() - receivedAt - (e.timestamp - head.timestamp) < 5000 &&
+              wicketBannersEnabled()
+            ) {
+              setWicket(e)
+            }
             if (replaying && cursor.current >= newest) {
               replaying = false
               setStatus('Live')
@@ -174,6 +209,7 @@ export function useLive() {
     }
     const offline = () => {
       ws?.close()
+      setWicket(null)
       setStatus('Offline')
     }
     const online = () => setAttempt((n) => n + 1)
@@ -192,5 +228,11 @@ export function useLive() {
   useEffect(() => {
     if (feed.balls.length) save('scorecard', feed.balls)
   }, [feed.balls])
-  return { feed, status, retry: () => setAttempt((n) => n + 1) }
+  return {
+    feed,
+    status,
+    retry: () => setAttempt((n) => n + 1),
+    wicket,
+    dismissWicket: () => setWicket(null),
+  }
 }

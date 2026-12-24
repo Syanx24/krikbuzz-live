@@ -47,6 +47,7 @@ Gemini receives delivery facts, the submitted question or the chat text needed t
 |`npm run test:browser`|After building, Playwright uses a fresh Chrome context, submits real forms and reloads offline. Set BROWSER_CHANNEL to another installed Playwright channel if needed.|
 |`npm run load:local`|Starts an isolated PostgreSQL database and HTTP server. Tests 50 sockets, six deliveries and a reconnect.|
 |`npm run load -- https://YOUR-HOST 50 12`|Run against your own deployment using synchronized clocks. Requires every measured live receipt below 1000 ms and verifies missed sequence IDs against REST.|
+|`npm run test:push`|After building, opt in to an actual network test of Chrome Web Push. Uses a temporary browser profile, a local test server, a disposable PostgreSQL database and fresh VAPID keys. Verifies service-worker acknowledgements for a test and two successive wickets. Requires Chrome and access to Google’s push service.|
 |`npm run test:gemini`|Opt-in check making up to five real Gemini requests with synthetic inputs. Checks commentary, a grounded answer, an unsupported forecast, clean and abusive chat, and a three-highlight recap. Uses API quota.|
 |`npm run db:generate`|Generate a reviewed SQL migration after changing server/schema.ts.|
 
@@ -60,7 +61,13 @@ Never point test tools at a service you do not control. Integration tests create
 |M6 and G2|Verified all four Gemini operations with live gemini-3.5-flash-lite replies and synthetic match data on 24 December 2026. A local integration run checked the WebSocket commentary patch, REST persistence, grounded answer, chat 201 and 422, and the three-highlight recap. Hosted verification pending.|
 |M7|Responsive UI, native dialogs, labelled controls, pause/filter, error and empty states. Automated browser journey passed locally. Physical devices and a screen-reader review remain.|
 |G1|Redis Pub/Sub and expiring standings cache exercised with two independent gateway instances and shared PostgreSQL locally.|
-|Bonus|Offline scorecard reload tested in Chrome. Web Push needs a configured HTTPS origin, permission and actual delivery verification. Voice fills the Ask field on [supported browsers](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) with microphone permission. Typed input remains available.|
+|Bonus|Offline scorecard reload tested in Chrome. The bell controls in-page wicket banners and device push separately. Verify device notifications on each public origin. Voice fills the Ask field on [supported browsers](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) with microphone permission. Typed input remains available.|
+
+### Wicket alerts
+
+New wickets trigger an in-page banner by default while the match is visible. Older deliveries on reconnect are silent. For device push, open the bell in a regular browser window on HTTPS or the local production preview, enable alerts and allow notifications. Use **Send test alert**. The server reports acceptance by the push provider. The service worker separately confirms receipt after the browser accepts the notification for display. OS notification settings can still hide banners.
+
+Permission belongs to the exact site and browser profile. For example, localhost and 127.0.0.1 have separate subscriptions. Open the bell to restore a matching subscription after a server reset. If a test never arrives, refresh, disable device alerts, then enable them again. Keep the VAPID pair stable and use a public HTTPS contact URL. On Windows, check [notification settings and Do Not Disturb](https://support.microsoft.com/en-gb/windows/experience/notifications-and-do-not-disturb-in-windows).
 
 ## Deployment
 

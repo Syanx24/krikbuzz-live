@@ -18,6 +18,7 @@
     "db:generate": "drizzle-kit generate",
     "load:local": "node tests/local-load.ts",
     "format": "prettier --write web server tests scripts shared *.ts",
+    "test:push": "node scripts/check-push.ts",
     "test:gemini": "node --env-file-if-exists=.env scripts/check-gemini.ts"
   },
   "dependencies": {

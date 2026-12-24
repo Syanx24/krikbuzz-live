@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Mic, Send, Sparkles, X } from 'lucide-react'
 import type { Session } from '../shared/cricket.ts'
-import { api, room } from './live.ts'
+import { api, room, save, wicketBannersEnabled } from './live.ts'
 
 export function Dialog({
   title,
@@ -270,68 +270,234 @@ export function Ask() {
   )
 }
 
+const blocked =
+  'Notifications are blocked. In your browser’s site settings, allow notifications for this address, then reload.'
+
+async function waitForPush<T>(task: Promise<T>): Promise<T> {
+  let timer: number | undefined
+  try {
+    return await Promise.race([
+      task,
+      new Promise<never>((_, reject) => {
+        timer = window.setTimeout(
+          () =>
+            reject(
+              new Error(
+                'The browser is taking too long to connect. Check your network and reopen the bell to retry.',
+              ),
+            ),
+          60000,
+        )
+      }),
+    ])
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
+function matchesKey(sub: PushSubscription, key: string) {
+  const bytes = sub.options.applicationServerKey
+  if (!bytes) return false
+  const encoded = btoa(String.fromCharCode(...new Uint8Array(bytes)))
+  return encoded.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') === key
+}
+
 export function Alerts() {
+  const [banners, setBanners] = useState(wicketBannersEnabled)
   const [sub, setSub] = useState<PushSubscription | null>(null)
   const [key, setKey] = useState('')
   const [error, fail] = useState('')
+  const [info, show] = useState('')
   const [busy, setBusy] = useState(false)
+  const pending = useRef('')
+  const receiptTimer = useRef<number | undefined>(undefined)
   useEffect(() => {
     if (
+      !window.isSecureContext ||
       !('PushManager' in window) ||
       !('serviceWorker' in navigator) ||
       !('Notification' in window) ||
       import.meta.env.DEV
     ) {
-      fail('Web push needs a supported browser and a secure production build.')
+      fail('Device alerts need a supported browser on HTTPS or a local production preview.')
       return
     }
+    if (Notification.permission === 'denied') {
+      fail(blocked)
+      return
+    }
+    let active = true
+    const received = (event: MessageEvent) => {
+      if (
+        pending.current &&
+        event.data?.type === 'alert-shown' &&
+        event.data.testId === pending.current
+      ) {
+        pending.current = ''
+        window.clearTimeout(receiptTimer.current)
+        show(
+          'Test received by this browser. If no banner appeared, check your device’s notification settings and Do Not Disturb.',
+        )
+      }
+    }
+    navigator.serviceWorker.addEventListener('message', received)
     let timer: number
     const timeout = new Promise<never>((_, reject) => {
-      timer = window.setTimeout(() => reject(new Error('Service worker timeout')), 8000)
+      timer = window.setTimeout(
+        () => reject(new Error('Notification setup timed out. Reload the page and try again.')),
+        10000,
+      )
     })
     void Promise.race([
       Promise.all([api<{ publicKey: string | null }>(room + '/push'), navigator.serviceWorker.ready]),
       timeout,
     ])
       .then(async ([status, reg]) => {
-        if (!status.publicKey) {
-          fail('Wicket notifications are not enabled on this server.')
-          return
+        if (!status.publicKey) throw new Error('Device alerts are unavailable on this server.')
+        const existing = await waitForPush(reg.pushManager.getSubscription())
+        if (!active) return
+        if (
+          existing &&
+          Notification.permission === 'granted' &&
+          matchesKey(existing, status.publicKey)
+        ) {
+          // A browser can retain consent and a subscription across a database restore.
+          await api(room + '/push', { subscription: existing })
+          if (!active) return
+          setSub(existing)
+        } else if (existing) {
+          show('Reconnect this browser to update the notification key.')
         }
-        setSub(await reg.pushManager.getSubscription())
         setKey(status.publicKey)
       })
-      .catch(() => fail('Unable to load notification settings. Refresh the page and try again.'))
+      .catch((err) => {
+        if (active) fail(err.message || 'Unable to check alerts. Reload and try again.')
+      })
       .finally(() => window.clearTimeout(timer))
-    return () => window.clearTimeout(timer)
+    return () => {
+      active = false
+      pending.current = ''
+      window.clearTimeout(receiptTimer.current)
+      window.clearTimeout(timer)
+      navigator.serviceWorker.removeEventListener('message', received)
+    }
   }, [])
+
   async function toggle() {
     setBusy(true)
     fail('')
+    show('')
+    pending.current = ''
     try {
-      if (!sub && (await Notification.requestPermission()) !== 'granted') throw new Error()
+      if (sub) {
+        await api(room + '/push', { subscription: sub, remove: true })
+        await sub.unsubscribe()
+        setSub(null)
+        show('Device alerts are off.')
+        return
+      }
+      if ((await Notification.requestPermission()) !== 'granted') {
+        fail(
+          Notification.permission === 'denied'
+            ? blocked
+            : 'Allow notifications when prompted to enable device alerts.',
+        )
+        return
+      }
       const reg = await navigator.serviceWorker.ready
+      let existing = await waitForPush(reg.pushManager.getSubscription())
+      if (existing && !matchesKey(existing, key)) {
+        await existing.unsubscribe()
+        existing = null
+      }
       const subscription =
-        sub ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }))
-      await api(room + '/push', { subscription, remove: !!sub })
-      if (sub) await sub.unsubscribe()
-      setSub(sub ? null : subscription)
-    } catch {
-      fail('Could not update notifications. Check browser permissions and try again.')
+        existing ??
+        (await waitForPush(
+          reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }),
+        ))
+      try {
+        await api(room + '/push', { subscription })
+      } catch (err) {
+        if (!existing) await subscription.unsubscribe().catch(() => {})
+        throw err
+      }
+      setSub(subscription)
+      show('Device alerts are on. Send a test to check this browser.')
+    } catch (err) {
+      fail(
+        Notification.permission === 'denied'
+          ? blocked
+          : err instanceof DOMException
+            ? 'Could not connect to the push service. Try a regular browser window and check your network.'
+            : err instanceof Error
+              ? err.message
+              : 'Unable to update device alerts.',
+      )
     } finally {
       setBusy(false)
     }
   }
+
+  async function test() {
+    if (!sub) return
+    setBusy(true)
+    fail('')
+    const testId = crypto.randomUUID()
+    pending.current = testId
+    show('Sending a test to this browser…')
+    try {
+      await api(room + '/push/test', { subscription: sub, testId })
+      if (pending.current === testId) {
+        show('Push service accepted the test. Waiting for this browser to receive it…')
+        receiptTimer.current = window.setTimeout(() => {
+          if (pending.current === testId)
+            show(
+              'No receipt yet. Reload this tab, turn device alerts off and on, then send another test.',
+            )
+        }, 15000)
+      }
+    } catch (err) {
+      if (pending.current === testId) {
+        pending.current = ''
+        show('')
+        fail(err instanceof Error ? err.message : 'Could not send the test. Try again.')
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
-    <>
-      <p>Receive a notification when a wicket falls in the demo match, even with this tab closed.</p>
+    <div className="alertSettings">
+      <label>
+        <input
+          type="checkbox"
+          checked={banners}
+          onChange={(e) => {
+            setBanners(e.target.checked)
+            save('krikbuzz:wicket-banners', e.target.checked ? 'on' : 'off')
+          }}
+        />
+        Show a banner during live play
+      </label>
+      <p>See the batter and score when a wicket falls in this tab.</p>
+      <h3>Device notifications</h3>
+      <p>Receive wicket alerts even when this tab is closed.</p>
       {!key && !error && <p role="status">Checking notification settings…</p>}
       {key && (
-        <button className="primary full" disabled={busy} onClick={toggle}>
-          {sub ? 'Turn off alerts' : 'Enable wicket alerts'}
-        </button>
+        <div className="pushActions">
+          {sub && (
+            <button className="primary" disabled={busy} onClick={test}>
+              Send test alert
+            </button>
+          )}
+          <button className={sub ? 'turnOff' : 'primary full'} disabled={busy} onClick={toggle}>
+            {sub ? 'Turn off alerts' : busy ? 'Connecting to the push service…' : 'Enable wicket alerts'}
+          </button>
+        </div>
       )}
+      {info && <p role="status">{info}</p>}
       {error && <p role="alert">{error}</p>}
-    </>
+    </div>
   )
 }

@@ -1,16 +1,16 @@
 import { createRoot } from 'react-dom/client'
 import { useEffect, useState } from 'react'
-import { Bell, MessageCircle, Radio, Sparkles, Trophy, UserRound } from 'lucide-react'
-import { api, read, save, useLive } from './live.ts'
+import { Bell, MessageCircle, Radio, Sparkles, Trophy, UserRound, X } from 'lucide-react'
+import { api, read, save, useLive, wicketBannersEnabled } from './live.ts'
 import { MatchFeed, Scoreboard } from './Match.tsx'
 import { Board, Chat, Prediction } from './Fans.tsx'
 import { Account, Alerts, Ask, Dialog } from './Dialogs.tsx'
-import type { Session } from '../shared/cricket.ts'
+import { teams, type Session } from '../shared/cricket.ts'
 import './styles.css'
 
 type Modal = 'Leaderboard' | 'Ask the match' | 'Wicket alerts' | 'Account'
 function App() {
-  const { feed, status, retry } = useLive()
+  const { feed, status, retry, wicket, dismissWicket } = useLive()
   const [session, setSession] = useState(() => read<Session | null>('session', null))
   const [modal, open] = useState<Modal>()
   const last = feed.balls.at(-1)
@@ -112,6 +112,29 @@ function App() {
           </div>
         )}
       </main>
+      {wicket && online && !modal && wicketBannersEnabled() && (
+        <div
+          className="wicketToast"
+          key={wicket.seq}
+          data-seq={wicket.seq}
+          role="status"
+          aria-atomic="true"
+        >
+          <span className="token token-W" aria-hidden="true">
+            W
+          </span>
+          <div>
+            <b>Wicket! {wicket.batter} is out</b>
+            <p>
+              {teams[wicket.innings - 1].code} {wicket.score.runs}/{wicket.score.wickets} ·{' '}
+              {wicket.score.overs} overs
+            </p>
+          </div>
+          <button className="icon" aria-label="Dismiss wicket alert" onClick={dismissWicket}>
+            <X />
+          </button>
+        </div>
+      )}
       {modal && (
         <Dialog
           key={modal}

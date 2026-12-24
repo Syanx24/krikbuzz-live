@@ -8,7 +8,7 @@ import { HttpError, Store } from './store.ts'
 import { authorize, field, login, logout, register, session } from './auth.ts'
 import { hub, cursor } from './hub.ts'
 import { ask, commentary, moderate, summarize, type Complete } from './ai.ts'
-import { subscribe, publicKey, notify } from './push.ts'
+import { subscribe, publicKey, notify, testAlert } from './push.ts'
 import { nextOver, type Outcome } from '../shared/cricket.ts'
 
 type Options = {
@@ -241,6 +241,9 @@ export async function createApp(options: Options) {
   })
   app.get(base + '/push', (_, res) => {
     res.json({ publicKey })
+  })
+  app.post(base + '/push/test', limit(5), async (req, res) => {
+    res.json(await testAlert(db, req.body?.subscription, req.body?.testId))
   })
   app.post(base + '/push', limit(15), async (req, res) => {
     await subscribe(db, req.body?.subscription, req.body?.remove === true)

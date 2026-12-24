@@ -60,6 +60,9 @@ Schema lives in server/schema.ts. Drizzle migrations are tracked in drizzle/. Ga
 |GET /api/matches/:id/leaderboard|{leaderboard} with up to 100 fans ordered by points, exact hits and stable user ID.|
 |POST /api/matches/:id/chat|Authenticated {text}. Blocked messages return 422 and quota excess returns 429.|
 |POST /api/matches/:id/ask|{question} → {answer,seq,source}.|
+|GET /api/matches/:id/push|Public application server key, or null when push is unavailable.|
+|POST /api/matches/:id/push|Register or remove this browser’s subscription. Keep all endpoints and key material private.|
+|POST /api/matches/:id/push/test|Send a fixed test to the exact stored subscription matching both browser keys. A provider acknowledgement is distinct from the service worker's acknowledgement after showNotification.|
 |POST /api/matches/:id/simulate|Admin only. A missing session gives 401, a fan gives 403.|
 
 The API over is one-based. A commentary label of 7.2 means the second legal-ball position of over eight. The open prediction always targets the next over, even if the first delivery of this one was illegal. The final over opens the next innings or game. Exact picks score 10, adjacent buckets 3, opposite buckets 0. A partial final over counts as completed. The leaderboard is cumulative across games. Redis caches its derived rows for ten seconds under a sequence-specific key, so the next committed ball changes the key.
