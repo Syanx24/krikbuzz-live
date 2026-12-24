@@ -25,4 +25,14 @@ jobs:
           timedatectl show --property=NTPSynchronized
           curl --fail --silent --show-error "$ORIGIN/api/health"
       - name: Measure 50 public sockets and ordered recovery
-        run: npm run load -- "$ORIGIN" 50 12
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run load -- "$ORIGIN" 50 12 | tee "$RUNNER_TEMP/hosted-results.txt"
+          {
+            echo '### Public match latency and replay'
+            echo
+            echo 'This run checks 50 clients, 12 live deliveries per client and one intentional disconnect.'
+            echo
+            sed 's/^/    /' "$RUNNER_TEMP/hosted-results.txt"
+          } >> "$GITHUB_STEP_SUMMARY"
