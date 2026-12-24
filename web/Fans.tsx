@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   Check,
   CircleHelp,
@@ -107,6 +107,7 @@ export function Prediction({
       <p>
         How many runs will {teams[goal.innings - 1].code} score in <b>over {goal.over}</b>?
       </p>
+      {!online && <p className="offline">Predictions resume when reconnected.</p>}
       <div className="ranges" role="group" aria-label="Predicted runs">
         {buckets.map((bucket) => (
           <button
@@ -122,13 +123,17 @@ export function Prediction({
           </button>
         ))}
       </div>
-      <button className="primary full" onClick={lock} disabled={!!match || busy || !online}>
+      <button
+        className={'primary full' + (match ? ' locked' : '')}
+        onClick={lock}
+        disabled={!!match || busy || !online}
+      >
         {match ? <Check /> : <LockKeyhole />}
         {match ? 'Prediction locked' : busy ? 'Saving…' : 'Lock prediction'}
       </button>
       {error && <p role="alert">{error}</p>}
       {(pending || graded) && (
-        <button className="points" onClick={showBoard}>
+        <button className={'points' + (pending ? ' pending' : ' scored')} onClick={showBoard}>
           <Trophy size={15} />
           {pending
             ? 'Over ' + pending.over + ' in play · ' + pending.bucket + ' runs'
@@ -154,12 +159,12 @@ export function Chat({ messages, session, signIn, online }: FanProps & { message
       signIn()
       return
     }
-    if (!text.trim()) return
+    if (!text.trim() || sending) return
     fail('')
     setSending(true)
     try {
       await api(room + '/chat', { text }, session)
-      update('')
+      update((draft) => (draft === text ? '' : draft))
       stick.current = true
     } catch (e) {
       fail((e as Error).message)
@@ -168,12 +173,13 @@ export function Chat({ messages, session, signIn, online }: FanProps & { message
     }
   }
   return (
-    <section className="panel chat" id="chat">
+    <section className="panel chat" id="chat" tabIndex={-1} aria-label="Fan chat">
       <div className="sectionTitle">
         <h2>
           <MessageCircle />
           Fan chat
         </h2>
+        {!online && <span className="offline">Offline</span>}
         {online && (
           <span className="chatLive">
             <i />
@@ -222,7 +228,7 @@ export function Chat({ messages, session, signIn, online }: FanProps & { message
           aria-label="Chat message"
           maxLength={280}
           value={text}
-          disabled={!online || sending}
+          readOnly={!online}
           onChange={(e) => update(e.target.value)}
           placeholder="Write a message…"
         />
@@ -235,6 +241,26 @@ export function Chat({ messages, session, signIn, online }: FanProps & { message
 }
 
 export function Board({ entries, session }: { entries: Entry[]; session: Session | null }) {
+  const rows = useRef<HTMLTableSectionElement>(null)
+  const positions = useRef(new Map<string, number>())
+  useLayoutEffect(() => {
+    const next = new Map<string, number>()
+    const animate = !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches
+    for (const row of Array.from(rows.current?.rows ?? [])) {
+      const id = row.dataset.fan!
+      const top = row.offsetTop
+      next.set(id, top)
+      const prior = positions.current.get(id)
+      if (animate && prior !== undefined && prior !== top) {
+        row.getAnimations().forEach((a) => a.cancel())
+        row.animate(
+          [{ transform: 'translateY(' + (prior - top) + 'px)' }, { transform: 'translateY(0)' }],
+          { duration: 250, easing: 'ease-out' },
+        )
+      }
+    }
+    positions.current = next
+  }, [entries])
   return (
     <>
       <p>All demo matches · 10 points for the right range, 3 for the adjacent range.</p>
@@ -245,7 +271,7 @@ export function Board({ entries, session }: { entries: Entry[]; session: Session
           <span>Standings update when a predicted over ends.</span>
         </div>
       ) : (
-        <table>
+        <table className="rankings">
           <thead>
             <tr>
               <th>Rank</th>
@@ -255,13 +281,29 @@ export function Board({ entries, session }: { entries: Entry[]; session: Session
               <th>Points</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody ref={rows}>
             {entries.map((entry, i) => (
-              <tr key={entry.id} className={entry.id === session?.user.id ? 'you' : ''}>
+              <tr
+                key={entry.id}
+                data-fan={entry.id}
+                className={entry.id === session?.user.id ? 'you' : ''}
+              >
                 <td>{i + 1}</td>
                 <td>
-                  {entry.name}
-                  {entry.id === session?.user.id ? ' (you)' : ''}
+                  <div className="fanName">
+                    <span className="initials" aria-hidden>
+                      {entry.name
+                        .split(/\s+/)
+                        .slice(0, 2)
+                        .map((part) => Array.from(part)[0])
+                        .join('')
+                        .toUpperCase()}
+                    </span>
+                    <span>
+                      {entry.name}
+                      {entry.id === session?.user.id ? ' (you)' : ''}
+                    </span>
+                  </div>
                 </td>
                 <td>{entry.played}</td>
                 <td>{entry.exact}</td>

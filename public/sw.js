@@ -1,4 +1,4 @@
-const version = 'krikbuzz-shell-v2'
+const version = 'krikbuzz-shell-v3'
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
@@ -6,7 +6,11 @@ self.addEventListener('install', (event) => {
       const index = await fetch('/', { cache: 'reload' })
       const html = await index.clone().text()
       const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1])
-      await cache.addAll(['/ball.svg', '/stadium.webp', '/manifest.webmanifest', ...assets])
+      await cache.addAll(
+        ['/ball.svg', '/drive.svg', '/manifest.webmanifest', ...assets].map(
+          (path) => new Request(path, { cache: 'reload' }),
+        ),
+      )
       await cache.put('/', index)
       await self.skipWaiting()
     })(),
@@ -33,9 +37,7 @@ self.addEventListener('fetch', (event) => {
         const response = await fetch(request)
         if (
           response.ok &&
-          (url.pathname === '/' ||
-            url.pathname.startsWith('/assets/') ||
-            url.pathname === '/stadium.webp')
+          (url.pathname === '/' || url.pathname.startsWith('/assets/') || url.pathname === '/drive.svg')
         )
           await cache.put(request, response.clone())
         return response

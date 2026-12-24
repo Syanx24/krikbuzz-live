@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, MapPin, Pause, Play, Radio, Sparkles, WifiOff } from 'lucide-react'
 import {
   card,
@@ -46,6 +46,7 @@ function Flag({ india }: { india: boolean }) {
 function Token({ outcome }: { outcome?: Outcome }) {
   return (
     <span
+      role="img"
       aria-label={outcome === undefined ? 'Ball remaining' : describe(outcome)}
       className={'token token-' + (outcome ?? 'empty')}
     >
@@ -73,7 +74,50 @@ function outlook(b: Ball) {
   )
 }
 
-export function Scoreboard({ balls, status }: { balls: Ball[]; status: Connection }) {
+function motionAllowed() {
+  return !document.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+// The DOM always holds the latest score. No intermediate scores or replayed digits.
+function Score({ ball, liveSeq }: { ball: Ball; liveSeq?: number }) {
+  const ref = useRef<HTMLElement>(null)
+  const value = ball.score.runs + '/' + ball.score.wickets
+  const prior = useRef(value)
+  useLayoutEffect(() => {
+    const old = prior.current
+    prior.current = value
+    if (liveSeq !== ball.seq || value === old || !motionAllowed()) return
+    const digits = Array.from(ref.current!.children)
+    digits.forEach((digit, i) => {
+      if (value[i] === old.at(i - value.length) || value[i] === '/') return
+      digit.getAnimations().forEach((a) => a.cancel())
+      digit.animate(
+        [
+          { transform: 'translateY(16%)', opacity: 0.6 },
+          { transform: 'translateY(0)', opacity: 1 },
+        ],
+        { duration: 180, easing: 'ease-out' },
+      )
+    })
+  }, [value, liveSeq, ball.seq])
+  return (
+    <strong ref={ref}>
+      {Array.from(value, (c, i) => (
+        <span key={value.length - i}>{c}</span>
+      ))}
+    </strong>
+  )
+}
+
+export function Scoreboard({
+  balls,
+  status,
+  liveSeq,
+}: {
+  balls: Ball[]
+  status: Connection
+  liveSeq?: number
+}) {
   const b = balls.at(-1)!
   const current = balls.filter((x) => x.innings === b.innings && x.over === b.over)
   const required =
@@ -84,14 +128,14 @@ export function Scoreboard({ balls, status }: { balls: Ball[]; status: Connectio
   return (
     <section className="scoreboard panel" aria-label="Live scoreboard">
       <div className="stadium">
+        <img className="batter" src="/drive.svg" fetchPriority="high" alt="" />
         <div className="fixture">
           <span className={'live ' + (status === 'Live' ? '' : 'waiting')}>
             {status === 'Live' ? <i /> : <WifiOff size={13} />}
             {status}
           </span>
           <span>T20 World Cup · Super 12</span>
-          <i className="dot" />
-          <span>Replay</span>
+          <span className="replay">Replay</span>
           <span className="venue">
             <MapPin size={15} /> {fixture.venue} · 23 Oct 2022
           </span>
@@ -100,9 +144,7 @@ export function Scoreboard({ balls, status }: { balls: Ball[]; status: Connectio
           <div className="team activeTeam">
             <Flag india={b.innings === 2} />
             <b>{teams[b.innings - 1].code}</b>
-            <strong>
-              {b.score.runs}/{b.score.wickets}
-            </strong>
+            <Score ball={b} liveSeq={liveSeq} />
             <span>({b.score.overs} ov)</span>
           </div>
           <div className="team opponent">
@@ -269,20 +311,32 @@ function Analysis({ feed }: { feed: Snapshot }) {
       <h3>Runs per over · {teams[b.innings - 1].code}</h3>
       <div className="chart">
         {overs.map((x) => (
-          <div key={x.seq}>
+          <div
+            key={b.game + '-' + b.innings + '-' + x.over}
+            role="img"
+            aria-label={
+              'Over ' +
+              x.over +
+              ', ' +
+              x.overRuns +
+              (x.overRuns === 1 ? ' run' : ' runs') +
+              (x.endOver ? '' : ', in progress')
+            }
+          >
             <b>{x.overRuns}</b>
-            <i style={{ height: (x.overRuns / max) * 125 + 2 }} />
+            <i style={{ transform: 'scaleY(' + Math.max(0.015, x.overRuns / max) + ')' }} />
             <span>{x.over}</span>
           </div>
         ))}
       </div>
+      <p className="axis">Over number{!b.endOver && ' · Last over in progress'}</p>
       <h3>Innings highlights</h3>
       {!feed.summaries.length && <p>Three highlights will appear after the first innings.</p>}
       {feed.summaries.map((s) => (
         <section key={s.game + '-' + s.innings}>
           <b>
             {teams[s.innings - 1].name} · {s.game === b.game ? 'This match' : 'Previous match'}{' '}
-            {s.source === 'ai' ? ' · AI recap' : ''}
+            {s.source === 'ai' ? ' · AI recap' : ' · Scorecard recap'}
           </b>
           <ul>
             {s.highlights.map((line) => (
@@ -307,17 +361,38 @@ function Analysis({ feed }: { feed: Snapshot }) {
   )
 }
 
-export function MatchFeed({ feed, offline }: { feed: Snapshot; offline: boolean }) {
+export function MatchFeed({
+  feed,
+  offline,
+  liveSeq,
+}: {
+  feed: Snapshot
+  offline: boolean
+  liveSeq?: number
+}) {
   const [view, change] = useState(offline ? 'Scorecard' : 'Commentary')
   const [filter, setFilter] = useState('All balls')
-  const [paused, pause] = useState<number>()
-  const [limit, setLimit] = useState(15)
-  const balls = feed.balls
-    .filter(
-      (b) =>
-        (!paused || b.seq <= paused) &&
-        (filter === 'All balls' || (filter === 'Wickets' ? b.wicket : b.batRuns >= 4)),
+  const [paused, pause] = useState<Ball[]>()
+  const list = useRef<HTMLOListElement>(null)
+  useLayoutEffect(() => {
+    const row = list.current?.firstElementChild
+    if (!liveSeq || row?.getAttribute('data-seq') !== String(liveSeq) || !motionAllowed()) return
+    row.animate(
+      [
+        { transform: 'translateY(-5px)', opacity: 0.65 },
+        { transform: 'translateY(0)', opacity: 1 },
+      ],
+      { duration: 220, easing: 'ease-out' },
     )
+    row
+      .querySelector('.token-4,.token-6,.token-Nb6')
+      ?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.15)' }, { transform: 'scale(1)' }], {
+        duration: 280,
+      })
+  }, [liveSeq])
+  const [limit, setLimit] = useState(15)
+  const balls = (paused ?? feed.balls)
+    .filter((b) => filter === 'All balls' || (filter === 'Wickets' ? b.wicket : b.batRuns >= 4))
     .reverse()
   return (
     <section className="panel matchFeed" aria-label="Match details">
@@ -332,7 +407,7 @@ export function MatchFeed({ feed, offline }: { feed: Snapshot; offline: boolean 
             className="icon pause"
             title={paused ? 'Resume commentary' : 'Pause commentary'}
             aria-label={paused ? 'Resume commentary' : 'Pause commentary'}
-            onClick={() => pause(paused ? undefined : feed.balls.at(-1)!.seq)}
+            onClick={() => pause(paused ? undefined : feed.balls)}
           >
             {paused ? <Play /> : <Pause />}
           </button>
@@ -362,10 +437,10 @@ export function MatchFeed({ feed, offline }: { feed: Snapshot; offline: boolean 
               Commentary paused · Resume
             </button>
           )}
-          <ol className="deliveries">
+          <ol ref={list} className="deliveries" tabIndex={0} aria-label="Ball-by-ball commentary">
             {balls.slice(0, limit).map((b) => (
-              <li key={b.seq}>
-                <span className="time">
+              <li key={b.seq} data-seq={b.seq}>
+                <span className="time" aria-label={'Over ' + b.over + ', delivery ' + b.ball}>
                   {b.over - 1}.{b.ball}
                 </span>
                 <Token outcome={b.outcome} />
@@ -375,7 +450,11 @@ export function MatchFeed({ feed, offline }: { feed: Snapshot; offline: boolean 
                   </b>
                   <p>
                     {b.commentary}
-                    {b.source === 'ai' && <Sparkles aria-label="AI commentary" size={13} />}
+                    {b.source === 'ai' ? (
+                      <Sparkles aria-label="AI commentary" size={13} />
+                    ) : (
+                      <span className="sr-only"> Scorecard commentary</span>
+                    )}
                   </p>
                 </div>
               </li>

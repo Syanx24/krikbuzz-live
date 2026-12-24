@@ -29,11 +29,33 @@ test('Melbourne final over, winning single and next loop stay on the same live p
     await expect(page.locator('.activeTeam strong')).toHaveText('160/6')
     await expect(page.locator('.tokens .token')).toHaveCount(9)
     await expect(page.locator('.deliveries li').first()).toContainText('Ashwin')
-    for (const width of [320, 390, 768, 1440]) {
+    for (const width of [320, 390, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 844 })
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+      const lastToken = page.locator('.tokens .token').last()
+      await expect(lastToken).toHaveText('1')
+      expect(
+        await lastToken.evaluate((el) => {
+          const rect = el.getBoundingClientRect()
+          const bounds = el.closest('.scoreboard')!.getBoundingClientRect()
+          const rates = document.querySelector('.rates')!.getBoundingClientRect()
+          return (
+            rect.right <= bounds.right &&
+            rect.bottom <= bounds.bottom &&
+            (rect.right <= rates.left || rect.bottom <= rates.top)
+          )
+        }),
+      ).toBe(true)
     }
+    await page.getByRole('button', { name: 'Analysis' }).click()
+    await expect(page.locator('.chart [role=img]')).toHaveCount(20)
+    await expect(page.locator('.chart [role=img]').last()).toHaveAccessibleName('Over 20, 16 runs')
+    await expect(page.locator('.analysis section').first().locator('li')).toHaveCount(3)
+    await expect(page.locator('.analysis section').first()).toContainText('India won by 4 wickets')
+    await page.setViewportSize({ width: 320, height: 740 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
     await page.getByRole('button', { name: 'Scorecard' }).click()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
     const kohli = page.getByRole('row').filter({ hasText: 'Virat Kohli' })
     await expect(kohli.locator('td').nth(1)).toHaveText('82')
     await expect(kohli.locator('td').nth(2)).toHaveText('53')

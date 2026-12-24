@@ -50,7 +50,7 @@ Gemini receives delivery facts, the submitted question or the chat text needed t
 |---|---|
 |`npm run build`|TypeScript and Vite production build.|
 |`npm test`|Scoring, real PostgreSQL migrations and transactions, auth, HTTP contract, WebSocket replay, chat, prediction races, restarts and Gemini SDK against a local test endpoint. Set TEST_REDIS_URL to an isolated Redis server before starting the command to also run cross-gateway relay and two-process failover tests.|
-|`npm run test:browser`|After building, Playwright uses a fresh Chrome context, submits real forms and reloads offline. Set BROWSER_CHANNEL to another installed Playwright channel if needed.|
+|`npm run test:browser`|After building, Playwright uses isolated browser contexts with PostgreSQL to exercise account forms, chat, picks, rankings, Ask, alerts, offline recovery and the winning over. It also checks narrow layouts, long names, keyboard focus and reduced motion. Set BROWSER_CHANNEL to another installed Playwright channel if needed.|
 |`npm run load:local`|Starts an isolated PostgreSQL database and HTTP server. Tests 50 sockets, six deliveries and a reconnect.|
 |`npm run load -- https://YOUR-HOST 50 12`|Run against your own deployment using synchronized clocks. Requires every measured live receipt below 1000 ms and verifies missed sequence IDs against REST.|
 |`npm run test:push`|After building, opt in to an actual network test of Chrome Web Push. Uses a temporary browser profile, a local test server, a disposable PostgreSQL database and fresh VAPID keys. Verifies service-worker acknowledgements for a test and two successive wickets. Requires Chrome and access to Google’s push service.|
@@ -86,7 +86,7 @@ For Railway, [railway.json](railway.json) selects the Dockerfile, health endpoin
 ## AI usage log
 
 - OpenAI Codex assisted with requirements analysis, design, implementation, debugging, tests, documentation and the migration to PostgreSQL, Drizzle and Gemini.
-- OpenAI image generation produced the fictional night stadium in public/stadium.webp. The flags and ball logo are vector artwork in the project.
+- OpenAI image generation produced the earlier night stadium in public/stadium.webp. Codex helped implement the responsive dashboard, original batter artwork in [drive.svg](public/drive.svg), motion and browser regression tests. The app bundles [Outfit](https://fontsource.org/fonts/outfit) locally through Fontsource. The flags and ball logo are vector artwork in the project.
 - Runtime AI is Google Gemini through the server SDK. The model has no SQL access. The automated suite and CI use controlled replies. The opt-in live check uses a real key with synthetic inputs. During integration testing Gemini rejected a five-second SDK deadline. The adapter now sends a 15-second server deadline and enforces a 12-second client limit.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the event flow, data model, API and trade-offs.

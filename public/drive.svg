@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300" fill="none">
+  <!-- The oval and sight lines -->
+  <path d="M2 300Q319 239 490 0H640V300" fill="#65d6ca"/>
+  <path d="M111 300Q398 218 548 0M310 300Q508 216 626 0" stroke="#c5f8de" stroke-width="2"/>
+  <path d="M234 300Q487 202 591 0" stroke="#b1f4db" stroke-width="3" stroke-dasharray="12 10"/>
+  <circle cx="409" cy="168" r="143" fill="#ffd372"/>
+  <path d="M263 194Q435 187 540 91M299 261Q509 237 566 157" stroke="#ffe8af" stroke-width="3" stroke-dasharray="9 9"/>
+  <path d="M304 301Q421 228 640 196V301" fill="#239887"/>
+  <path d="M351 300Q498 226 650 224" stroke="#b9f5d7" stroke-width="3"/>
+  <g transform="translate(539 168) skewX(5)">
+    <path d="M0 137V7M29 7V137M58 137V7" stroke="#102e41" stroke-width="12" stroke-linecap="round"/>
+    <path d="M0 21v21m29-21v21m29-21v21" stroke="#fff8e8" stroke-width="12"/>
+    <path d="M0 1H57" stroke="#112f41" stroke-width="6" stroke-linecap="round"/>
+    <path d="M7 1H21M36 1H50" stroke="#fff8e8" stroke-width="9" stroke-linecap="round"/>
+  </g>
+  <!-- Near leg, waistband and dark blue playing shirt -->
+  <path d="M358 229Q282 225 220 260Q201 273 199 306H555Q508 287 471 211Z" fill="#142d50"/>
+  <path d="M366 231Q233 216 201 304H247Q256 268 367 266L402 310H493L469 239Z" fill="#2244ae"/>
+  <path d="M363 238Q264 228 228 266Q213 280 208 308H221Q240 232 351 257Z" fill="#4879f4"/>
+  <path d="M369 235L452 220L489 257L410 281Z" fill="#102942"/>
+  <path d="M353 93Q410 97 454 155L501 222Q449 259 373 263L338 203L292 159L304 120Z" fill="#2755d7"/>
+  <path d="M382 100Q437 115 473 173L508 221L486 233L417 143L365 101Z" fill="#4b86ff"/>
+  <path d="M349 209Q398 219 449 200Q427 221 408 224L431 236L374 254Z" fill="#173380"/>
+  <path d="M370 249Q436 240 499 205L507 218Q450 252 377 261Z" fill="#132c4b"/>
+  <path d="M317 108L307 146L358 202L338 133Z" fill="#132c4b"/>
+  <!-- Bat, grip and splice -->
+  <g transform="translate(255 161) rotate(-48)">
+    <rect x="-6" y="-94" width="12" height="117" rx="5" fill="#142d44"/>
+    <path d="M-6-63H6M-6-56H6M-6-49H6M-6-42H6M-6-35H6M-6-28H6" stroke="#39b797" stroke-width="3"/>
+    <path d="M-8-73L-19-89V-189Q0-197 22-189V-89L8-73Z" fill="#f6b85e"/>
+    <path d="M-8-73L-19-89V-189Q-6-195 13-191V-92L3-78Z" fill="#fff2cf"/>
+    <path d="M-4-78L-12-120L6-109L-1-78" fill="#db944b"/>
+    <path d="M-19-177L13-165V-153L-19-165ZM-19-158L13-146V-140L-19-152Z" fill="#152e44"/>
+    <path d="M-19-139L13-127V-134L-19-146Z" fill="#f26355"/>
+  </g>
+  <!-- Rear sleeve and forearm -->
+  <path d="M329 111Q294 98 275 133L261 164L310 186L338 154" fill="#2045aa"/>
+  <path d="M272 141L318 164L307 178L265 154Z" fill="#ff9d57"/>
+  <path d="M267 153L293 170Q273 194 239 161L229 146L244 137Z" fill="#bf5941"/>
+  <!-- Neck, face and helmet -->
+  <path d="M316 94L329 135Q365 135 381 103L349 81Z" fill="#a74834"/>
+  <path d="M280 59L281 77L276 89L285 92Q286 122 321 116L352 79L341 49Z" fill="#f19161"/>
+  <path d="M285 99Q300 110 312 93L317 72L345 65L346 86Q321 135 294 119Z" fill="#132939"/>
+  <path d="M281 82L302 78L296 83L287 85Z" fill="#132939"/>
+  <path d="M267 66Q278 14 330 20Q375 25 368 85L347 98L327 70L281 79Z" fill="#132e48"/>
+  <path d="M269 65Q280 17 326 20Q304 24 295 61Z" fill="#244e83"/>
+  <path d="M280 65L246 67Q238 68 246 74L282 82L328 72L354 56Z" fill="#11283a"/>
+  <path d="M247 69L312 64L350 54" stroke="#4774a4" stroke-width="4" stroke-linecap="round"/>
+  <path d="M282 50L290 47L293 39L297 46L306 46L299 52L300 60L293 55L284 59L287 53Z" fill="#ffd372"/>
+  <circle cx="337" cy="79" r="16" fill="#1e4269"/>
+  <circle cx="337" cy="79" r="8" fill="#0f2131"/>
+  <path d="M336 79L308 118L274 123Q264 124 262 113L260 97L324 86M263 108L317 101M291 94L294 120" stroke="#152b3d" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M333 131Q361 126 374 99L385 102Q369 135 335 142Z" fill="#ff9959"/>
+  <!-- Foreground arm, cuff and padded gloves -->
+  <path d="M369 135Q335 143 320 176L366 217L407 173Q423 127 369 135Z" fill="#163797"/>
+  <path d="M367 131Q340 137 322 163L382 195L415 159Q428 135 391 126Z" fill="#396df1"/>
+  <path d="M322 163L382 195L376 204L316 172Z" fill="#ff9c55"/>
+  <path d="M322 175L372 202Q360 231 330 224L255 184L271 156L321 175Z" fill="#f58f5e"/>
+  <path d="M344 186L372 202Q360 231 330 224L255 184L262 175Q344 218 344 186" fill="#bc5439"/>
+  <path d="M270 154L288 162L270 200L251 187Z" fill="#122d46"/>
+  <path d="M278 158L259 194" stroke="#fff8e8" stroke-width="5"/>
+  <path d="M219 148Q210 125 226 124L243 125L260 145L242 169Z" fill="#fdf6db"/>
+  <path d="M221 145L239 129M229 153L246 136" stroke="#37749b" stroke-width="5"/>
+  <path d="M254 141Q266 134 277 156L260 190L231 178L208 155Q204 146 220 146L242 158Z" fill="#fff9df"/>
+  <path d="M213 151L235 170L261 182L257 192L228 180L207 158Z" fill="#183455"/>
+  <path d="M226 152L218 160M233 159L225 167M241 164L234 174M249 167L244 179" stroke="#396c92" stroke-width="4"/>
+  <!-- Ball, stitched seam and flight path -->
+  <path d="M222 181L140 212M224 195L177 212M197 221L151 232" stroke="#fff8e8" stroke-width="7" stroke-linecap="round"/>
+  <path d="M198 180L154 193M182 236L151 243" stroke="#155769" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="104" cy="225" r="54" fill="#fa554d"/>
+  <path d="M57 249Q129 279 149 196A54 54 0 0 1 57 249" fill="#c83243"/>
+  <path d="M64 189Q119 202 143 262" stroke="#fff8e8" stroke-width="5"/>
+  <path d="M59 196Q112 210 136 268M71 182Q128 197 149 254" stroke="#fff8e8" stroke-width="3.5" stroke-dasharray="5 5"/>
+  <path d="M55 104L60 120L76 125L60 130L55 146L50 130L34 125L50 120ZM535 38L540 54L556 59L540 64L535 80L530 64L514 59L530 54Z" fill="#fff8e8"/>
+  <path d="M463 58L487 26M477 73L511 61M460 37L465 17" stroke="#193548" stroke-width="5" stroke-linecap="round"/>
+</svg>

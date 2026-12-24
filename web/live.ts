@@ -54,6 +54,7 @@ export function useLive() {
   }))
   const [status, setStatus] = useState<Connection>('Connecting')
   const [attempt, setAttempt] = useState(0)
+  const [liveSeq, setLiveSeq] = useState<number>()
   const [wicket, setWicket] = useState<Ball | null>(null)
   useEffect(() => {
     if (!wicket) return
@@ -74,6 +75,7 @@ export function useLive() {
       ws: WebSocket | undefined
     let retry: number | undefined, watchdog: number | undefined
     function schedule() {
+      if (stopped) return
       if (stopped) return
       setWicket(null)
       setStatus(!navigator.onLine || tries > 1 ? 'Offline' : 'Reconnecting')
@@ -158,15 +160,13 @@ export function useLive() {
             // A restored scorecard, historical replay and late commentary must
             // never trigger a wicket alert. Compare elapsed time on each clock
             // independently so the fan's device clock can differ from ours.
-            if (
-              e.wicket &&
+            const fresh =
+              !replaying &&
               e.seq > newest &&
               !document.hidden &&
-              performance.now() - receivedAt - (e.timestamp - head.timestamp) < 5000 &&
-              wicketBannersEnabled()
-            ) {
-              setWicket(e)
-            }
+              performance.now() - receivedAt - (e.timestamp - head.timestamp) < 5000
+            setLiveSeq(fresh ? e.seq : undefined)
+            if (fresh && e.wicket && wicketBannersEnabled()) setWicket(e)
             if (replaying && cursor.current >= newest) {
               replaying = false
               setStatus('Live')
@@ -230,6 +230,7 @@ export function useLive() {
   }, [feed.balls])
   return {
     feed,
+    liveSeq,
     status,
     retry: () => setAttempt((n) => n + 1),
     wicket,

@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { useEffect, useState } from 'react'
-import { Bell, MessageCircle, Radio, Sparkles, Trophy, UserRound, X } from 'lucide-react'
+import { ArrowUpRight, Bell, MessageCircle, Radio, Sparkles, Trophy, UserRound, X } from 'lucide-react'
 import { api, read, save, useLive, wicketBannersEnabled } from './live.ts'
 import { MatchFeed, Scoreboard } from './Match.tsx'
 import { Board, Chat, Prediction } from './Fans.tsx'
@@ -10,9 +10,26 @@ import './styles.css'
 
 type Modal = 'Leaderboard' | 'Ask the match' | 'Wicket alerts' | 'Account'
 function App() {
-  const { feed, status, retry, wicket, dismissWicket } = useLive()
+  const { feed, liveSeq, status, retry, wicket, dismissWicket } = useLive()
   const [session, setSession] = useState(() => read<Session | null>('session', null))
   const [modal, open] = useState<Modal>()
+  const [chatActive, setChatActive] = useState(location.hash === '#chat')
+  useEffect(() => {
+    const chat = document.getElementById('chat')
+    if (!chat) return
+    const observer = new IntersectionObserver(([entry]) => {
+      setChatActive(entry.isIntersecting && location.hash === '#chat')
+    })
+    const hash = () => setChatActive(location.hash === '#chat')
+    observer.observe(chat)
+    window.addEventListener('hashchange', hash)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('hashchange', hash)
+    }
+  }, [Boolean(feed.balls.length)])
+  const active =
+    modal === 'Leaderboard' || modal === 'Ask the match' ? modal : chatActive ? 'Chat' : 'Match centre'
   const last = feed.balls.at(-1)
   const close = () => open(undefined)
   const signIn = () => open('Account')
@@ -48,25 +65,33 @@ function App() {
         Skip to match
       </a>
       <header>
-        <div className="bar wrap mx-auto max-w-[1184px]">
+        <div className="bar wrap mx-auto max-w-[1240px]">
           <a href="#" className="brand" aria-label="Krikbuzz Live home">
             <img src="/ball.svg" width="43" height="36" alt="" />
             Krikbuzz<span>Live</span>
           </a>
           <nav aria-label="Main">
-            <a href="#main" aria-current="page">
+            <a href="#main" aria-current={active === 'Match centre' ? 'page' : undefined}>
               <Radio />
               Match centre
             </a>
-            <button onClick={() => open('Leaderboard')}>
+            <button
+              aria-haspopup="dialog"
+              aria-current={active === 'Leaderboard' ? 'page' : undefined}
+              onClick={() => open('Leaderboard')}
+            >
               <Trophy />
               Leaderboard
             </button>
-            <button onClick={() => open('Ask the match')}>
+            <button
+              aria-haspopup="dialog"
+              aria-current={active === 'Ask the match' ? 'page' : undefined}
+              onClick={() => open('Ask the match')}
+            >
               <Sparkles />
               Ask the match
             </button>
-            <a className="chatLink" href="#chat">
+            <a className="chatLink" href="#chat" aria-current={active === 'Chat' ? 'page' : undefined}>
               <MessageCircle />
               Chat
             </a>
@@ -86,7 +111,7 @@ function App() {
           </div>
         </div>
       </header>
-      <main id="main" className="wrap mx-auto max-w-[1184px]">
+      <main id="main" tabIndex={-1} className="wrap mx-auto max-w-[1240px]">
         <h1 className="sr-only">India vs Pakistan · 2022 T20 World Cup replay</h1>
         {!online && status !== 'Connecting' && (
           <div className="notice" role="status">
@@ -96,11 +121,19 @@ function App() {
         )}
         {last ? (
           <>
-            <Scoreboard balls={feed.balls} status={status} />
+            <Scoreboard balls={feed.balls} status={status} liveSeq={liveSeq} />
             <div className="columns">
-              <MatchFeed feed={feed} offline={!online && !navigator.onLine} />
+              <MatchFeed liveSeq={liveSeq} feed={feed} offline={!online && !navigator.onLine} />
               <aside>
                 <Prediction {...props} last={last} showBoard={() => open('Leaderboard')} />
+                <button
+                  className="askShortcut panel"
+                  aria-label="Open match questions"
+                  aria-haspopup="dialog"
+                  onClick={() => open('Ask the match')}
+                >
+                  <Sparkles /> <span>Ask the match</span> <ArrowUpRight />
+                </button>
                 <Chat {...props} messages={feed.chat} />
               </aside>
             </div>
@@ -120,9 +153,7 @@ function App() {
           role="status"
           aria-atomic="true"
         >
-          <span className="token token-W" aria-hidden="true">
-            W
-          </span>
+          <img src="/ball.svg" width="46" alt="" />
           <div>
             <b>Wicket! {wicket.batter} is out</b>
             <p>
@@ -157,4 +188,4 @@ function App() {
 }
 createRoot(document.getElementById('root')!).render(<App />)
 if (import.meta.env.PROD && 'serviceWorker' in navigator)
-  void navigator.serviceWorker.register('/sw.js').catch(() => {})
+  void navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {})

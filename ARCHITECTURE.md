@@ -29,6 +29,12 @@ The script records bowling changes, scoring events and dismissals. The engine co
 5. A gateway keeps an applied cursor per socket. It reads at most 128 stored balls at a time, checking for consecutive IDs. Live arrivals during replay raise the known upper bound. A single reader advances that socket until caught up. A missing published sequence triggers replay, and a periodic PostgreSQL head check also catches a dropped last notification. [Redis Pub/Sub](https://redis.io/docs/latest/develop/pubsub/) can lose a message, so all durable recovery comes from PostgreSQL. Only ball events advance the cursor.
 6. A new browser opens with a current-game snapshot. A returning browser subscribes from the last applied seq in its cached scorecard. An HTTP refresh cannot move that cursor past a missing socket event. The browser ignores stale IDs, reconnects on gaps or stalled heartbeats and refreshes non-ball panels. The service worker caches the static shell. Browser storage holds the current scorecard for offline reads. Mutating operations need a connection.
 
+## Rendering the live match
+
+One React subscription drives the entire dashboard. CSS moves navigation and reflows the controls at phone widths, so resizing keeps the socket, drafts and focused input. Pausing commentary keeps a snapshot of the visible feed while the live cursor continues to advance. Resuming shows the current match even if the replay has looped.
+
+The score renders directly from the latest accepted ball. A separate sequence marker enables short animations for visible, fresh deliveries. Replayed balls, cached scores and commentary edits do not trigger a second celebration. Reduced motion disables transitions and skips the animation calls. The service worker discovers the hashed scripts, styles and preloaded font from the built HTML, caches the illustration and replaces obsolete Krikbuzz shells on activation.
+
 ## Tables and invariants
 
 |PostgreSQL relation|Purpose|

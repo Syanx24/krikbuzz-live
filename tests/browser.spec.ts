@@ -16,6 +16,13 @@ test('a fan signs in, predicts, chats and asks, then reloads offline', async ({ 
     const origin = 'http://127.0.0.1:' + addr.port
     const errors: Error[] = []
     page.on('pageerror', (e) => errors.push(e))
+    // Simulate a returning PWA with the previous shell and an unrelated cache.
+    await page.goto(origin + '/api/health')
+    await page.evaluate(async () => {
+      const old = await caches.open('krikbuzz-shell-v2')
+      await old.put('/', new Response('stale shell'))
+      await caches.open('independent-cache')
+    })
     await page.goto(origin)
     await expect(page.locator('.live')).toHaveText('Live')
     for (const width of [1440, 850, 390, 320, 412]) {
@@ -27,8 +34,13 @@ test('a fan signs in, predicts, chats and asks, then reloads offline', async ({ 
     await page.getByLabel('Display name').fill('Test fan')
     await page.getByLabel('Email').fill('browser@example.test')
     await page.getByLabel('Password').fill('only-for-this-test')
-    await page.getByRole('button', { name: 'Create account' }).click()
+    const [signup] = await Promise.all([
+      page.waitForResponse('**/api/auth/signup'),
+      page.getByRole('button', { name: 'Create account' }).click(),
+    ])
+    expect(signup.ok()).toBe(true)
     await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.locator('.signin')).toHaveText('Test fan')
     await page.getByRole('button', { name: '6–10' }).click()
     await page.getByRole('button', { name: 'Lock prediction' }).click()
     await expect(page.getByRole('button', { name: 'Prediction locked' })).toBeDisabled()
@@ -52,6 +64,25 @@ test('a fan signs in, predicts, chats and asks, then reloads offline', async ({ 
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready
     })
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const names = await caches.keys()
+          const worker = navigator.serviceWorker.controller
+          const paths = (await (await caches.open('krikbuzz-shell-v3')).keys()).map(
+            (r) => new URL(r.url).pathname,
+          )
+          return (
+            Boolean(worker) &&
+            !names.includes('krikbuzz-shell-v2') &&
+            names.includes('independent-cache') &&
+            ['/', '/drive.svg', '/ball.svg', '/manifest.webmanifest'].every((p) => paths.includes(p)) &&
+            ['.woff2', '.js', '.css'].every((ext) => paths.some((p) => p.endsWith(ext))) &&
+            !paths.some((p) => p.startsWith('/api/'))
+          )
+        }),
+      )
+      .toBe(true)
     const connections: { since: number; balls: number[] }[] = []
     page.on('websocket', (socket) => {
       const url = new URL(socket.url())
@@ -76,6 +107,17 @@ test('a fan signs in, predicts, chats and asks, then reloads offline', async ({ 
       await expect(page.locator('.activeTeam strong')).toHaveText(score)
       await expect(page.getByRole('columnheader', { name: 'Batting' })).toBeVisible()
       await expect(page.getByRole('status')).toContainText('saved scores')
+      await expect
+        .poll(() => page.locator('.batter').evaluate((img: HTMLImageElement) => img.naturalWidth))
+        .toBeGreaterThan(0)
+      await expect
+        .poll(() =>
+          page.evaluate(async () => {
+            await document.fonts.ready
+            return Array.from(document.fonts).some((f) => f.family === 'Outfit' && f.status === 'loaded')
+          }),
+        )
+        .toBe(true)
       for (const runs of [4, 0, 1] as const) await service.tick(runs)
       connections.length = 0
       await context.setOffline(false)

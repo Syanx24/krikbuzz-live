@@ -3,7 +3,7 @@
   "short_name":"Krikbuzz",
   "start_url":"/",
   "display":"standalone",
-  "background_color":"#f7f7f8",
-  "theme_color":"#002fa7",
+  "background_color":"#141719",
+  "theme_color":"#141719",
   "icons":[{"src":"/ball.svg","sizes":"any","type":"image/svg+xml"}]
 }

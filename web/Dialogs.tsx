@@ -26,12 +26,29 @@ export function Dialog({
     <dialog
       ref={ref}
       onCancel={close}
+      onKeyDown={(event) => {
+        if (event.key !== 'Tab') return
+        // Native modal inertness still allows Tab to leave for browser chrome.
+        const controls = Array.from(
+          event.currentTarget.querySelectorAll<HTMLElement>(
+            'button:enabled,input:enabled,select:enabled,a[href],textarea:enabled',
+          ),
+        ).filter((el) => el.tabIndex >= 0 && el.getClientRects().length)
+        const first = controls[0],
+          last = controls.at(-1)
+        if (!first || !last) return
+        if (document.activeElement === (event.shiftKey ? first : last)) {
+          event.preventDefault()
+          const destination = event.shiftKey ? last : first
+          destination.focus()
+        }
+      }}
       aria-labelledby="title"
       onClick={(e) => {
         if (e.target === ref.current) close()
       }}
     >
-      <div className="modal">
+      <div className="modal" data-sheet={title}>
         <div className="sectionTitle">
           <h2 id="title">{title}</h2>
           <button className="icon" aria-label="Close" onClick={close}>
@@ -163,14 +180,14 @@ export function Ask() {
   const mic = useRef<Recognition | null>(null)
   useEffect(() => () => mic.current?.abort(), [])
   async function ask(text: string) {
-    if (!text.trim()) return
+    if (!text.trim() || busy) return
     setAsked(text)
     wait(true)
     show(undefined)
     fail('')
     try {
       show(await api<Answer>(room + '/ask', { question: text }))
-      write('')
+      write((draft) => (draft === text ? '' : draft))
     } catch (e) {
       fail((e as Error).message)
     } finally {
