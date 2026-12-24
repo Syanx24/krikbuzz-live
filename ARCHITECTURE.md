@@ -25,7 +25,7 @@ The only room is `demo`. Unknown IDs are rejected. Each round of the continuous 
 3. In the same transaction write the ball, grade the finished over and discard any unplayed prediction cancelled by an early finish. An aborted transaction consumes no permanent seq.
 4. After commit, serialize the ball once and send it to local fans. Publish to Redis with an instance identifier to suppress echoes. Commentary, standings, highlights and wicket pushes run separately. A score can never be held up waiting for Gemini. A crash after commit can lose optional enrichments. Their recovery would require a transactional outbox.
 5. A gateway keeps an applied cursor per socket. It reads at most 128 stored balls at a time, checking for consecutive IDs. Live arrivals during replay raise the known upper bound. A single reader advances that socket until caught up. A missing published sequence triggers replay, and a periodic PostgreSQL head check also catches a dropped last notification. [Redis Pub/Sub](https://redis.io/docs/latest/develop/pubsub/) can lose a message, so all durable recovery comes from PostgreSQL. Only ball events advance the cursor.
-6. The client opens with a current-game snapshot, then subscribes from its last applied seq. It ignores stale IDs, reconnects on gaps or stalled heartbeats and refreshes non-ball panels. The service worker caches the static shell. Browser storage holds the current scorecard for offline reads. Mutating operations need a connection.
+6. A new browser opens with a current-game snapshot. A returning browser subscribes from the last applied seq in its cached scorecard. An HTTP refresh cannot move that cursor past a missing socket event. The browser ignores stale IDs, reconnects on gaps or stalled heartbeats and refreshes non-ball panels. The service worker caches the static shell. Browser storage holds the current scorecard for offline reads. Mutating operations need a connection.
 
 ## Tables and invariants
 
@@ -33,10 +33,15 @@ The only room is `demo`. Unknown IDs are rejected. Each round of the continuous 
 |---|---|
 |users, sessions|Unique normalized email, salted scrypt hash and server role. A session stores only the digest of a random bearer token, a user reference and expiry. Logout revokes that digest. Browser persistence trades convenience for exposure to same-origin script compromise.|
 |balls|seq primary key, game plus seq index, JSONB delivery and score snapshot. Only enrichment fields change after insertion. Snapshots simplify replay at the cost of duplicated fields.|
+|ball_archives|Optional gzip-compressed JSON by game, with first and last seq for range lookup. Retains every delivery.|
 |predictions|Primary key on user, game, innings, over. The same lock as the simulator protects cutoff checks. Nullable points distinguish pending from a scored miss.|
 |chat, quota|Persist accepted text and author. A per-user advisory lock serializes quota reservation before moderation. Attempts count toward five in a rolling ten seconds.|
 |summaries|One recap per game and innings with three highlights.|
 |push|Subscription endpoint and keys. Remove expired subscriptions after a 404 or 410. Do not log endpoints or credentials.|
+
+With ARCHIVE_GAMES=true, at the end of a game the producer selects the complete game two games earlier. It checks continuity, stores the compressed payload and verifies a decompression round trip before deleting those individual rows in the same transaction. Readers fall back to the archive when the requested next seq is no longer in balls. This trades decompression on old replays for smaller storage. It does not remove the need for backups. Monitor growth, vacuum and disk capacity.
+
+Redis startup waits up to four seconds for subscription. During a relay outage, local sockets still receive events and each gateway with connected fans checks the PostgreSQL head every 450 ms. Remote chat and other non-ball patches can be lost until a snapshot refresh.
 
 Schema lives in server/schema.ts. Drizzle migrations are tracked in drizzle/. Gateways share one dedicated database. Start with a direct or session-pooled connection because startup uses a session advisory lock to serialize migration checks. Use a pool size within the database connection budget. The current default is ten connections per gateway.
 
@@ -64,11 +69,11 @@ The API over is one-based. A commentary label of 7.2 means the second legal-ball
 The server calls four Gemini tasks. No generated prose is accepted as a source of statistics.
 
 - **Commentary.** Immediately send a local factual line. Gemini composes a lead and finish from a set of clauses derived only from this ball. Accept a validated pair of indices and persist the resulting line. A patch refers to the original seq. Invalid replies leave the local line intact.
-- **Ask.** Aggregate stored deliveries for the active innings. Resolve questions to supported fact keys, validate the selected key and render the stored calculation. Refuse unknowns, missing targets, predictions and unsupported contexts. Responses carry the snapshot seq. This intentionally limited vocabulary can refuse valid questions or misclassify ambiguous wording.
+- **Ask.** In server/questions.ts, aggregate the stored deliveries for the current innings, or both innings for an explicitly requested match leader. Resolve the full question to a supported fact key, including specific overs and recorded batters. Check the model selection against that key and render only a stored calculation. Refuse unknowns, missing targets, predictions and unsupported contexts. Responses carry the snapshot seq. This intentionally limited vocabulary can refuse valid questions or misclassify ambiguous wording.
 - **Moderation.** Local checks catch common abusive terms. Gemini reviews remaining text as untrusted input. Only an explicit ALLOW passes when the model answers. A configured provider outage pauses chat. A keyless development run uses a weaker local filter.
 - **Highlights.** Combine the final score with two distinct validated facts selected by Gemini, or a deterministic fallback. The client shows the three lines under Analysis.
 
-The adapter limits concurrent work, times out requests and backs off after errors. Monitor real quota, cost and response quality. The generated elements have limited stylistic variety in exchange for predictable facts.
+Each operation has separate concurrency limits and a separate backoff after errors. Calls time out after five seconds. Monitor real quota, cost and response quality. The generated elements have limited stylistic variety in exchange for predictable facts.
 
 ## Capacity and operations
 
