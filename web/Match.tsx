@@ -55,7 +55,7 @@ export function Token({ outcome }: { outcome?: Outcome }) {
   )
 }
 
-function outlook(b: Ball) {
+export function outlook(b: Ball) {
   const { runs, legalBalls } = b.score
   if (!b.target) return b.endInnings ? 'India need ' + (runs + 1) + ' to win' : 'Pakistan batting first'
   const remaining = b.target - runs

@@ -22,6 +22,8 @@ On the **Wagon wheel**, tap a position to see the number of singles, doubles, tr
 
 Top-ten fans get a live rank under their name in **Chat**. Authors can remove their messages. Tap your profile icon, choose a face and select **Save profile**. Your avatar updates on existing messages and the leaderboard. Your cricket preferences stay private. Account deletion requires your password.
 
+**What did I miss?** appears after a connection loss if the app recovered any deliveries. It shows the runs and wickets during the gap. Select **View missed deliveries** for the score at reconnect and the last 60 missed deliveries, oldest first. The live score continues updating while you read. The recap uses the existing ordered replay, including after an offline reload. It makes no extra API or Gemini requests.
+
 ## Run locally
 
 Use Node 24.16 or later in the 24.x series, npm and a supported non-root Windows, macOS or Linux account. Chrome is used for browser tests. Start in the directory containing package.json.
@@ -111,6 +113,8 @@ Check `/api/health` and also sample `/api/matches` for sequence progress. Confir
 For Railway, set the Dockerfile, health path `/api/health`, health timeout of 120 seconds and restart-on-failure policy in service settings. New services should use [service settings or Infrastructure as Code](https://docs.railway.com/infrastructure-as-code) because `railway.json` is a legacy format. The preview was deployed from an exported Git tree without the legacy file. Publish only the web service. Set PORT to the same port used by the domain. Use private references for PostgreSQL and Redis, keep `ARCHIVE_GAMES=true`, and watch storage and credits. [Trial and Free plan limits](https://docs.railway.com/pricing/free-plan) can interrupt service. Verify the project remains reachable at the end of the trial.
 
 ## AI usage log
+
+- Codex helped build and test the client-side reconnect recap, including missed extras, wickets and a match rollover.
 
 - OpenAI Codex assisted with requirements analysis, design, implementation, debugging, tests, documentation and the migration to PostgreSQL, Drizzle and Gemini.
 - OpenAI image generation produced the earlier night stadium in public/stadium.webp. Codex helped implement the responsive dashboard, original batter artwork in [drive.svg](public/drive.svg), motion and browser regression tests. The app bundles [Outfit](https://fontsource.org/fonts/outfit) locally through Fontsource. The flags and ball logo are vector artwork in the project.
