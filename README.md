@@ -22,7 +22,9 @@ On the **Wagon wheel**, tap a position to see the number of singles, doubles, tr
 
 Top-ten fans get a live rank under their name in **Chat**. Authors can remove their messages. Tap your profile icon, choose a face and select **Save profile**. Your avatar updates on existing messages and the leaderboard. Your cricket preferences stay private. Account deletion requires your password.
 
-**What did I miss?** appears after a connection loss if the app recovered any deliveries. It shows the runs and wickets during the gap. Select **View missed deliveries** for the score at reconnect and the last 60 missed deliveries, oldest first. The live score continues updating while you read. The recap uses the existing ordered replay, including after an offline reload. It makes no extra API or Gemini requests.
+**What did I miss?** appears after a connection loss if the app recovers deliveries. Compare the teams, scores and overs before and after the gap, along with elapsed time, runs, fours, sixes and wickets. A reload while offline loses the original timer, so the card says **Back online**. The live score keeps updating independently.
+
+**View missed commentary** opens the latest 60 missed deliveries, oldest first. It includes dismissals, milestones at multiples of 25 batter runs, innings changes and match results. The totals cover the entire interruption. The browser reuses the ordered replay and makes no Gemini calls. If a missed over ended, signed-in fans can see results from their five most recent over predictions. The card reads the authenticated predictions endpoint and shows the server's points. Practice picks are excluded.
 
 ## Run locally
 
@@ -114,7 +116,7 @@ For Railway, set the Dockerfile, health path `/api/health`, health timeout of 12
 
 ## AI usage log
 
-- Codex helped build and test the client-side reconnect recap, including missed extras, wickets and a match rollover.
+- Codex helped build and test the client-side reconnect recap, including extras, personal over results, milestones, innings changes, replay rollover and a timed 30-second disconnect on desktop and mobile.
 
 - OpenAI Codex assisted with requirements analysis, design, implementation, debugging, tests, documentation and the migration to PostgreSQL, Drizzle and Gemini.
 - OpenAI image generation produced the earlier night stadium in public/stadium.webp. Codex helped implement the responsive dashboard, original batter artwork in [drive.svg](public/drive.svg), motion and browser regression tests. The app bundles [Outfit](https://fontsource.org/fonts/outfit) locally through Fontsource. The flags and ball logo are vector artwork in the project.

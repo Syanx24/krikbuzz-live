@@ -195,9 +195,10 @@ test('a fan signs in, predicts, chats and asks, then reloads offline', async ({ 
       await expect
         .poll(() => connections.at(-1)?.balls)
         .toEqual([since + 1, since + 2, since + 3, since + 4])
-      await expect(page.getByRole('region', { name: 'What did I miss?' })).toContainText(
-        '3 deliveries · 5 runs · 0 wickets',
-      )
+      const recap = page.getByRole('region', { name: 'What did I miss?' })
+      for (const stat of ['3 deliveries', '+5 runs', '1 four', '0 sixes', '0 wickets'])
+        await expect(recap).toContainText(stat)
+      if (reload) await expect(recap).toContainText('Back online')
       const final = (await service.db.current()).score
       await expect(page.locator('.activeTeam strong')).toHaveText(final.runs + '/' + final.wickets)
     }
