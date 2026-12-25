@@ -14,7 +14,9 @@ test('a responsive dashboard keeps one feed, focus, drafts and real standings ac
   const app = await createApp({
     url: pg.url,
     simulate: false,
-    model: async (_, __, task, signal) => {
+    model: async (_, data, task, signal) => {
+      if (task === 'ask' && (data as { question?: string })?.question === 'Who is the top scorer?')
+        return 'top'
       if (pauseNextAsk && task === 'ask' && signal) {
         pauseNextAsk = false
         pending = signal
@@ -232,8 +234,13 @@ test('a responsive dashboard keeps one feed, focus, drafts and real standings ac
     await expect(dialog.getByRole('status')).toContainText('recorded deliveries')
     await expect(dialog.getByRole('status')).toContainText('Scorecard lookup')
     await dialog.getByLabel('Match question').fill('Who is the top scorer?')
+    const response = page.waitForResponse('**/api/matches/demo/ask')
     await dialog.getByLabel('Match question').press('Enter')
-    await expect(dialog.getByRole('status')).toContainText('runs')
+    const reply = await (await response).json()
+    expect(reply).toMatchObject({ source: 'ai', seq: (await app.db.current()).seq })
+    expect(reply.answer).toContain('runs')
+    await expect(dialog.getByRole('status')).toHaveText(reply.answer)
+    await expect(dialog.getByRole('status')).not.toHaveAccessibleDescription(/Delivery #/)
     await expect(dialog.locator('.aiPrompt')).toHaveText([
       'Who will win tomorrow?',
       'Who is the top scorer?',
@@ -249,7 +256,8 @@ test('a responsive dashboard keeps one feed, focus, drafts and real standings ac
     await expect(question).toHaveValue('What happened last ball?')
     await expect.poll(() => pending?.aborted).toBe(true)
     await dialog.getByRole('button', { name: 'Ask', exact: true }).click()
-    await expect(dialog.getByRole('status')).toContainText('Delivery #')
+    await expect(dialog.getByRole('status')).toContainText('Scorecard lookup')
+    await expect(dialog.locator('.aiThread')).not.toContainText('Delivery #')
     await expect(dialog.locator('.aiPrompt')).toHaveCount(3)
     await expect(dialog.locator('.aiPrompt').last()).toHaveText('What happened last ball?')
     await page.keyboard.press('Escape')
