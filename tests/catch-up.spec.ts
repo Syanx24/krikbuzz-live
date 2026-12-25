@@ -30,6 +30,13 @@ test('a signed-in fan sees the settled pick and only events from the gap', async
     await context.setOffline(true)
     await expect(page.locator('.live')).toHaveText('Offline')
     for (let i = 0; i < 16; i++) await app.tick()
+    // Simulate a slow settlement outlasting the two automatic refreshes.
+    const endpoint = '**/api/matches/demo/predictions'
+    await page.route(endpoint, (route) =>
+      route.fulfill({
+        json: { predictions: [{ game: 1, innings: 1, over: 10, bucket: '6-10', points: null }] },
+      }),
+    )
     await context.setOffline(false)
     const recap = page.getByRole('region', { name: 'What did I miss?' })
     await expect(recap).toBeVisible({ timeout: 12000 })
@@ -47,7 +54,13 @@ test('a signed-in fan sees the settled pick and only events from the gap', async
     ])
       await expect(recap).toContainText(stat)
     await expect(recap.locator('.catchPick')).toContainText('PAK over 10 · You picked 6–10 · 10 runs')
+    await expect(recap.locator('.catchPick b')).toHaveText('Pending')
+    const refresh = recap.getByRole('button', { name: 'Refresh pending results' })
+    await expect(refresh).toBeVisible({ timeout: 10000 })
+    await page.unroute(endpoint)
+    await refresh.click()
     await expect(recap.locator('.catchPick b')).toHaveText('+10 pts')
+    await expect(refresh).toHaveCount(0)
     for (const width of [320, 390, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 844 })
       expect(await recap.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
@@ -68,6 +81,28 @@ test('a signed-in fan sees the settled pick and only events from the gap', async
     )
     await expect(recap.locator('.catchPick')).toHaveCount(0)
     await expect(recap).toContainText('16 deliveries')
+
+    // A reconnect while typing with a phone keyboard open must not move the
+    // composer offscreen. Keep the recovered card available after blur.
+    await recap.getByRole('button', { name: 'Dismiss recap' }).click()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.getByRole('link', { name: 'Chat', exact: true }).click()
+    const chat = page.getByLabel('Chat message')
+    await chat.fill('Draft during reconnect')
+    await page.setViewportSize({ width: 390, height: 430 })
+    await context.setOffline(true)
+    await expect(chat).toHaveAttribute('readonly', '')
+    await app.tick()
+    await context.setOffline(false)
+    await expect(chat).toBeEditable({ timeout: 12000 })
+    await expect(page.locator('.catchUp')).toBeAttached()
+    await expect(page.locator('.catchUp')).toBeHidden()
+    await expect(chat).toBeFocused()
+    await expect(chat).toHaveValue('Draft during reconnect')
+    await expect(page.locator('#chat form')).toBeInViewport({ ratio: 1 })
+    await chat.blur()
+    await expect(recap).toBeVisible()
+    await expect(recap).toContainText('1 delivery')
   } finally {
     await context.close()
     await app.close()

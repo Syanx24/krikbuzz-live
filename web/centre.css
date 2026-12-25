@@ -2055,6 +2055,7 @@ select,
     margin-top: 0;
   }
   main:has(.pulseRail .chat input:focus) .scoreboard,
+  main:has(.chat input:focus) .catchUp,
   main:has(.chat input:focus) .miniScore {
     display: none;
   }

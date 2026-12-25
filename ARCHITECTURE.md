@@ -29,6 +29,12 @@ The script records bowling changes, scoring events and dismissals. The engine co
 5. A gateway keeps an applied cursor per socket. It reads at most 128 stored balls at a time, checking for consecutive IDs. Live arrivals during replay raise the known upper bound. A single reader advances that socket until caught up. A missing published sequence triggers replay, and a periodic PostgreSQL head check also catches a dropped last notification. [Redis Pub/Sub](https://redis.io/docs/latest/develop/pubsub/) can lose a message, so all durable recovery comes from PostgreSQL. Only ball events advance the cursor. The browser requests an optional `heartbeat=1`. During pauses the gateway confirms the unchanged PostgreSQL head every four seconds. A matching head refreshes the browser watchdog without moving its cursor. Standard clients see the original event contract.
 6. A new browser opens with a current-game snapshot. A returning browser subscribes from the last applied seq in its cached scorecard. An HTTP refresh cannot move that cursor past a missing socket event. The browser ignores stale IDs, reconnects on gaps or stalled heartbeats and refreshes non-ball panels. The service worker caches the static shell. Browser storage holds the current scorecard for offline reads. Mutating operations need a connection.
 
+### What did I miss?
+
+The browser remembers the last displayed score when the connection drops. It counts only missed deliveries accepted by the existing sequence check, preserving the totals if a retry interrupts recovery. Once the cursor reaches the reconnect snapshot, the card freezes its score and the live feed continues. The recap counts extras toward team runs and uses batter runs for boundaries and milestones. It retains the last 60 missed deliveries for the commentary dialog. This display limit leaves the full WebSocket replay unchanged.
+
+For a signed-in fan, the card matches completed overs to the server's scored predictions by game, innings and over. Pending results can be refreshed without resubmitting a pick. The recap uses no Gemini calls and never changes the replay cursor, score or leaderboard.
+
 ## Rendering the live match
 
 One React subscription drives the entire dashboard. CSS moves navigation and reflows the controls at phone widths, so resizing keeps the socket, drafts and focused input. Pausing commentary keeps a snapshot of the visible feed while the live cursor continues to advance. Resuming shows the current match even if the replay has looped.
@@ -74,6 +80,7 @@ Schema lives in server/schema.ts. Drizzle migrations are tracked in drizzle/. Ga
 |GET /api/matches/:id/snapshot|Current game, chat, leaderboard and recent recaps for a fast first paint.|
 |WS /ws?matchId=demo&since=N|JSON events. Every delivery has type ball and integer seq. Additional types are chat, profile, leaderboard, commentary and summary. Omit since for live-only.|
 |POST /api/matches/:id/predictions|Authenticated {innings,over,bucket}. The client can include game to detect stale submissions. Allowed buckets are 0-5, 6-10 and 11+. Invalid input 400, duplicate or locked 409.|
+|GET /api/matches/:id/predictions|Authenticated. Returns the fan's latest five over picks in {predictions}. A null points value means settlement is pending.|
 |GET, POST /api/matches/:id/specials|Authenticated recent picks or a new {game,innings,id,choice,over}. Wicket and practice questions require the supplied question’s over. Stale and duplicate picks return 409.|
 |GET /api/matches/:id/leaderboard|{leaderboard} with up to 100 fans ordered by points, exact hits and stable user ID.|
 |POST /api/matches/:id/chat|Authenticated {text}. Blocked messages return 422 and quota excess returns 429.|
