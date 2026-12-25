@@ -788,10 +788,6 @@ h2 svg {
   margin-top: 4px;
   line-height: 1.45;
 }
-.deliveries p svg {
-  color: var(--accent);
-  margin-left: 6px;
-}
 .empty,
 .more,
 .resume {

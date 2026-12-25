@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ChevronDown, Pause, Play, Radio, Sparkles, WifiOff } from 'lucide-react'
+import { ChevronDown, Pause, Play, Radio, WifiOff } from 'lucide-react'
 import {
   card,
   describe,
@@ -479,11 +479,9 @@ export function MatchFeed({ feed, full, liveSeq }: { feed: Snapshot; full: boole
                 </b>
                 <p>
                   {b.commentary}
-                  {b.source === 'ai' ? (
-                    <Sparkles aria-label="AI commentary by Ask the match" size={13} />
-                  ) : (
-                    <span className="sr-only"> Scorecard commentary</span>
-                  )}
+                  <span className="sr-only">
+                    {b.source === 'ai' ? ' AI commentary by Ask the match' : ' Scorecard commentary'}
+                  </span>
                 </p>
               </div>
             </li>
