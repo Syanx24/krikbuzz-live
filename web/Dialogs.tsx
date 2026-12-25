@@ -227,18 +227,7 @@ export function Ask({ online }: { online: boolean }) {
                         </>
                       )}
                     </p>
-                    {reply && !reply.blocked && (
-                      <small>
-                        {reply.source === 'ai' ? (
-                          <>
-                            <Sparkles size={13} aria-hidden /> Ask the match
-                          </>
-                        ) : (
-                          'Scorecard lookup'
-                        )}{' '}
-                        · Delivery #{reply.seq}
-                      </small>
-                    )}
+                    {reply && !reply.blocked && reply.source !== 'ai' && <small>Scorecard lookup</small>}
                   </div>
                 </div>
               )
