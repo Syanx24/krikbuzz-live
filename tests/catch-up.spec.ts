@@ -3,6 +3,78 @@ import { once } from 'node:events'
 import { postgres } from '../scripts/postgres.ts'
 import { createApp } from '../server/app.ts'
 
+test('a signed-in fan sees the settled pick and only events from the gap', async ({ page, context }) => {
+  test.setTimeout(100000)
+  const pg = await postgres()
+  const app = await createApp({ url: pg.url, simulate: false, model: async () => undefined })
+  try {
+    for (let seq = 2; seq <= 55; seq++) await app.db.append()
+    app.server.listen(0, '127.0.0.1')
+    await once(app.server, 'listening')
+    const addr = app.server.address()
+    if (!addr || typeof addr === 'string') throw Error('Missing test address')
+    const origin = 'http://127.0.0.1:' + addr.port
+    const signup = await page.request.post(origin + '/api/auth/signup', {
+      data: { name: 'Ira', email: 'ira@example.test', password: 'a-test-only-password' },
+    })
+    expect(signup.ok()).toBe(true)
+    const session = await signup.json()
+    const pick = await page.request.post(origin + '/api/matches/demo/predictions', {
+      headers: { Authorization: 'Bearer ' + session.token },
+      data: { innings: 1, over: 10, bucket: '6-10' },
+    })
+    expect(pick.ok()).toBe(true)
+    await page.addInitScript((s) => localStorage.setItem('session', JSON.stringify(s)), session)
+    await page.goto(origin)
+    await expect(page.locator('.live')).toHaveText('Live')
+    await context.setOffline(true)
+    await expect(page.locator('.live')).toHaveText('Offline')
+    for (let i = 0; i < 16; i++) await app.tick()
+    await context.setOffline(false)
+    const recap = page.getByRole('region', { name: 'What did I miss?' })
+    await expect(recap).toBeVisible({ timeout: 12000 })
+    for (const stat of [
+      'PAK 48/2',
+      '8.4 ov',
+      'PAK 76/2',
+      '11.2 ov',
+      '16 deliveries',
+      '+28 runs',
+      '1 four',
+      '2 sixes',
+      '0 wickets',
+      'Iftikhar Ahmed reached 25 runs',
+    ])
+      await expect(recap).toContainText(stat)
+    await expect(recap.locator('.catchPick')).toContainText('PAK over 10 · You picked 6–10 · 10 runs')
+    await expect(recap.locator('.catchPick b')).toHaveText('+10 pts')
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 844 })
+      expect(await recap.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    }
+    await recap.getByRole('button', { name: 'View missed commentary' }).click()
+    const ids = await page
+      .locator('.catchList li')
+      .evaluateAll((rows) => rows.map((el) => Number(el.dataset.seq)))
+    expect(ids).toEqual(Array.from({ length: 16 }, (_, i) => i + 56))
+    await page.keyboard.press('Escape')
+    await page.evaluate(() =>
+      window.dispatchEvent(
+        new CustomEvent('expired', {
+          detail: JSON.parse(localStorage.getItem('session')!).token,
+        }),
+      ),
+    )
+    await expect(recap.locator('.catchPick')).toHaveCount(0)
+    await expect(recap).toContainText('16 deliveries')
+  } finally {
+    await context.close()
+    await app.close()
+    await pg.stop()
+  }
+})
+
 test('reconnect recap follows replay order and stays separate from the live score', async ({
   page,
   context,
@@ -27,8 +99,22 @@ test('reconnect recap follows replay order and stays separate from the live scor
     const live = page.locator('.live')
     const score = page.locator('.activeTeam strong')
     const recap = page.getByRole('region', { name: 'What did I miss?' })
-    const details = page.getByRole('dialog', { name: 'Missed deliveries' })
-    const view = recap.getByRole('button', { name: 'View missed deliveries' })
+    const details = page.getByRole('dialog', { name: 'Missed commentary' })
+    const view = recap.getByRole('button', { name: 'View missed commentary' })
+    const checkFinalOver = async () => {
+      for (const stat of [
+        '8 deliveries',
+        '+15 runs',
+        '2 wickets',
+        '1 six',
+        '0 fours',
+        '144/4',
+        '159/6',
+        '19.0 ov',
+        '19.5 ov',
+      ])
+        await expect(recap).toContainText(stat)
+    }
     const offline = async () => {
       await context.setOffline(true)
       await expect(live).toHaveText('Offline')
@@ -47,7 +133,10 @@ test('reconnect recap follows replay order and stays separate from the live scor
     await offline()
     for (let i = 0; i < 8; i++) await app.tick()
     await online()
-    await expect(recap).toContainText('8 deliveries · 15 runs · 2 wickets')
+    await checkFinalOver()
+    await expect(recap).toContainText('Virat Kohli reached 75 runs')
+    await expect(recap).not.toContainText('Dinesh Karthik stumped')
+    await expect(recap).not.toContainText('Hardik Pandya caught')
     await expect(score).toHaveText('159/6')
     await expect(page.locator('.wicketToast')).toHaveCount(0)
     expect(sockets).toEqual([242, 242, 242])
@@ -60,6 +149,9 @@ test('reconnect recap follows replay order and stays separate from the live scor
       243, 244, 245, 246, 247, 248, 249, 250,
     ])
     await expect(details.getByRole('img', { name: 'Six off a no-ball' })).toBeVisible()
+    await expect(details).toContainText('Hardik Pandya caught')
+    await expect(details).toContainText('Dinesh Karthik stumped')
+    await expect(details).toContainText('Six off a no-ball!')
     // A second fan misses the win and the first ball of the next match.
     const other = await browser.newPage({ viewport: { width: 1440, height: 900 } })
     await other.goto(origin)
@@ -77,7 +169,7 @@ test('reconnect recap follows replay order and stays separate from the live scor
     }
     await page.keyboard.press('Escape')
     await expect(view).toBeFocused()
-    await expect(recap).toContainText('8 deliveries · 15 runs · 2 wickets')
+    await checkFinalOver()
     await recap.getByRole('button', { name: 'Dismiss recap' }).click()
     await expect(recap).toHaveCount(0)
     await app.tick()
@@ -86,7 +178,7 @@ test('reconnect recap follows replay order and stays separate from the live scor
     await other.context().setOffline(false)
     await expect(other.locator('.live')).toHaveText('Live', { timeout: 12000 })
     await expect(other.locator('.catchUp')).toContainText('Previous replay · India won by 4 wickets')
-    await other.getByRole('button', { name: 'View missed deliveries' }).click()
+    await other.getByRole('button', { name: 'View missed commentary' }).click()
     await expect(other.locator('.catchList h3')).toHaveText([
       'India · 2nd innings',
       'New replay · Pakistan · 1st innings',
@@ -97,7 +189,7 @@ test('reconnect recap follows replay order and stays separate from the live scor
     await offline()
     await app.tick('Wd')
     await online()
-    await expect(recap).toContainText('1 delivery · 1 run · 0 wickets')
+    for (const stat of ['1 delivery', '+1 run', '0 wickets']) await expect(recap).toContainText(stat)
     await view.click()
     await expect(rows).toHaveCount(1)
     await expect(rows.first()).toHaveAttribute('data-seq', '253')

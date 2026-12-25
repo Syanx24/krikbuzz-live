@@ -1,69 +1,218 @@
 .catchUp {
   display: grid;
-  grid-template-columns: auto 1fr auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto 44px;
+  grid-template-areas: 'heading stats action close' 'notes notes notes notes';
   align-items: center;
-  gap: 14px;
-  padding: 14px 12px 14px 20px;
-  margin-bottom: 12px;
+  column-gap: clamp(12px, 2vw, 28px);
+  padding: 16px 12px 16px 20px;
+  margin-bottom: var(--gap);
+  border: 1px solid #354345;
   border-radius: 20px;
   background: var(--graphite);
   color: var(--cream);
 }
-.catchClock {
-  color: var(--mint);
-  width: 30px;
-  height: 30px;
+.catchHeading,
+.catchChange,
+.catchCounts,
+.catchPick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
-.catchSummary h2 {
-  font-size: 18px;
-  letter-spacing: -0.4px;
+.catchHeading {
+  grid-area: heading;
 }
-.catchTotals {
-  font-size: 15px;
-}
+.catchHeading svg,
+.catchChange svg,
 .catchTotals b {
   color: var(--mint);
 }
-.catchMoment {
+.catchHeading h2 {
+  font-size: 19px;
+  letter-spacing: -0.45px;
+}
+.catchHeading p,
+.scoreStamp small,
+.catchTotals span {
   color: var(--pale);
   font-size: 14px;
 }
+.catchStats {
+  grid-area: stats;
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-areas: 'change totals' 'change counts';
+  align-items: center;
+  justify-content: space-evenly;
+  column-gap: 12px;
+}
+.catchChange {
+  grid-area: change;
+  justify-content: space-between;
+  gap: clamp(8px, 1.4vw, 20px);
+}
+.scoreStamp b,
+.scoreStamp small {
+  display: block;
+}
+.scoreStamp b,
+.catchTotals b {
+  font-size: 18px;
+  line-height: 1.25;
+}
+.scoreStamp:first-child {
+  color: var(--pale);
+}
+.catchTotals {
+  grid-area: totals;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 10px;
+}
+.catchCounts {
+  grid-area: counts;
+  font-size: 14px;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.catchCounts span::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  background: #ffda37;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+.catchCounts span:nth-child(2)::before {
+  background: #ff902d;
+}
+.catchCounts span:last-child::before {
+  background: var(--coral);
+}
+.catchNotes {
+  grid-area: notes;
+}
+.catchNotes:not(:empty) {
+  border-top: 1px solid #3b464b;
+  padding-top: 10px;
+  margin-top: 12px;
+  display: flex;
+  gap: 6px 24px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  color: var(--pale);
+}
+.catchPick {
+  gap: 6px;
+  color: var(--butter);
+}
+.catchPick b,
+.catchPick svg {
+  flex: none;
+}
+.catchRetry {
+  text-decoration: underline;
+}
 .catchView {
+  grid-area: action;
   background: var(--mint);
   color: var(--ink);
   padding: 0 14px;
   font-size: 14px;
 }
+.catchView:hover {
+  background: #7bddbf;
+}
 .catchClose {
+  grid-area: close;
   color: var(--pale);
   background: #ffffff0c;
 }
-@media (min-width: 961px) {
-  .catchSummary {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: center;
-    column-gap: 14px;
+@media (max-width: 1060px) {
+  .catchUp {
+    grid-template-columns: 1fr auto 44px;
+    grid-template-areas: 'heading action close' 'stats stats stats' 'notes notes notes';
+  }
+  .catchStats {
+    background: var(--coal);
+    border-radius: 14px;
+    margin-top: 10px;
+    padding: 12px;
+    grid-template-areas: 'change totals counts';
+    grid-template-columns: auto auto auto;
   }
   .catchTotals {
-    grid-area: 1 / 2 / 3 / 3;
-    display: flex;
+    display: grid;
+  }
+}
+@media (max-width: 740px) {
+  .catchUp {
+    grid-template-columns: 1fr 44px;
+    grid-template-areas: 'heading close' 'stats stats' 'notes notes' 'action action';
+    padding: 12px;
+    border-radius: 18px;
+  }
+  .catchHeading h2 {
+    font-size: 17px;
+  }
+  .catchHeading p,
+  .scoreStamp small,
+  .catchTotals span,
+  .catchCounts,
+  .catchNotes:not(:empty) {
     font-size: 13px;
-    color: var(--pale);
   }
-  .catchTotals span:not([aria-hidden]) {
-    min-width: clamp(82px, 9vw, 120px);
-    text-align: center;
-    border-left: 1px solid #414b50;
-    padding-inline: 8px;
+  .catchStats {
+    grid-template-areas: 'change totals' 'counts counts';
+    grid-template-columns: auto auto;
+    justify-content: space-between;
+    padding: 12px;
+    gap: 10px 6px;
   }
-  .catchTotals span[aria-hidden] {
-    display: none;
+  .catchTotals {
+    text-align: right;
   }
+  .catchCounts {
+    justify-content: space-between;
+    gap: 4px;
+    padding-top: 8px;
+    border-top: 1px solid #354345;
+  }
+  .catchView {
+    margin-top: 12px;
+  }
+  .catchNotes:not(:empty) {
+    display: grid;
+    padding-top: 0;
+    margin: 10px 2px 0;
+    border: 0;
+  }
+  .catchPick b {
+    margin-left: auto;
+  }
+  .scoreStamp b,
   .catchTotals b {
-    display: block;
-    font-size: 22px;
-    line-height: 1.1;
+    font-size: clamp(14px, 4.2vw, 18px);
+  }
+}
+@media (max-width: 365px) {
+  .catchStats {
+    padding: 10px 8px;
+  }
+  .catchChange {
+    gap: 4px;
+  }
+  .catchChange svg {
+    width: 14px;
+  }
+  .catchTotals span {
+    font-size: 12px;
+  }
+  .scoreStamp b,
+  .catchTotals b {
+    font-size: 13px;
   }
 }
 .catchScore {
@@ -99,45 +248,38 @@
 }
 .catchRow {
   display: grid;
-  grid-template-columns: 2.2em auto 1fr auto;
-  gap: 10px;
-  align-items: center;
+  grid-template-columns: 2.2em auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: start;
   border-top: 1px solid var(--line);
-  padding: 10px 0;
+  padding: 12px 0;
 }
 .catchRow p,
 .catchRow > span:first-child {
   color: var(--muted);
   font-size: 13px;
 }
-@media (max-width: 740px) {
-  .catchUp {
-    grid-template-columns: 24px 1fr 32px;
-    gap: 8px;
-    padding: 12px 14px;
-    align-items: start;
-    border-radius: 16px;
-  }
-  .catchClock {
-    width: 22px;
-    height: 25px;
-  }
-  .catchView {
-    grid-row: 2;
-    grid-column: 1 / -1;
-  }
-  .catchClose {
-    justify-self: end;
-    margin: -6px -6px 0 0;
-  }
-  .catchTotals {
-    font-size: 13px;
-  }
-  .catchMoment {
-    font-size: 13px;
-    margin-top: 2px;
-  }
+.catchRow strong {
+  display: block;
+  color: var(--accent);
+  font-size: 13px;
+  margin-top: 4px;
+}
+@media (max-width: 480px) {
   .catchRow {
     gap: 6px;
+  }
+  .catchRow > div {
+    display: contents;
+  }
+  .catchRow p,
+  .catchRow strong {
+    grid-column: 2 / -1;
+  }
+  .catchRow > b {
+    grid-area: 1 / 4;
+  }
+  .modal[data-sheet='Missed commentary'] h2 {
+    font-size: 20px;
   }
 }

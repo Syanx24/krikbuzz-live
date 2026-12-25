@@ -339,7 +339,7 @@ function App() {
             <button onClick={retry}>Retry</button>
           </div>
         )}
-        {online && recap && <CatchUp recap={recap} dismiss={dismissRecap} />}
+        {online && recap && <CatchUp recap={recap} dismiss={dismissRecap} session={session} />}
 
         {last ? (
           <>

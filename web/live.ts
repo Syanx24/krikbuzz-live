@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fixture, type Ball, type Snapshot, type Session } from '../shared/cricket.ts'
 import { startRecap, recordMissed, type Recap } from './missed.ts'
 
@@ -79,6 +79,10 @@ export function useLive() {
   const [wicket, setWicket] = useState<Ball | null>(null)
   const [recap, setRecap] = useState<Recap>()
   const gap = useRef<Recap | null>(null)
+  const displayed = useRef(feed.balls)
+  useLayoutEffect(() => {
+    displayed.current = feed.balls
+  }, [feed.balls])
   useEffect(() => {
     if (!wicket) return
     const dismiss = () => setWicket(null)
@@ -97,11 +101,17 @@ export function useLive() {
       tries = 0,
       ws: WebSocket | undefined
     let retry: number | undefined, watchdog: number | undefined
-    function disconnected() {
+    function disconnected(knownStart = true) {
       // Preserve a partial replay across retries. An ordinary page load with
       // a cached score is not an interruption.
-      if (cursor.current) gap.current ??= startRecap()
+      if (cursor.current)
+        gap.current ??= startRecap(displayed.current, knownStart ? performance.now() : undefined)
       setRecap(undefined)
+    }
+    function measureGap() {
+      const recap = gap.current
+      if (recap?.disconnectedAt !== undefined)
+        recap.seconds ??= Math.max(1, Math.round((performance.now() - recap.disconnectedAt) / 1000))
     }
     function schedule() {
       if (stopped) return
@@ -152,6 +162,7 @@ export function useLive() {
         socket.onopen = () => {
           if (!isCurrent()) return
           if (!replaying) gap.current = null
+          else measureGap()
           resetWatchdog()
           tries = 0
           setStatus(replaying ? 'Reconnecting' : 'Live')
@@ -280,10 +291,14 @@ export function useLive() {
       setWicket(null)
       setStatus('Offline')
     }
-    const online = () => setAttempt((n) => n + 1)
+    const online = () => {
+      measureGap()
+      setAttempt((n) => n + 1)
+    }
     window.addEventListener('offline', offline)
     window.addEventListener('online', online)
-    if (!navigator.onLine) disconnected()
+    // An offline reload retains the scorecard, but loses the original start time.
+    if (!navigator.onLine) disconnected(false)
     void connect()
     return () => {
       stopped = true
