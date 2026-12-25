@@ -163,8 +163,13 @@ test('a responsive dashboard keeps one feed, focus, drafts and real standings ac
       await expect(filter).toHaveValue('Boundaries')
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
       expect(await nav.evaluate((el) => getComputedStyle(el).position === 'fixed')).toBe(width <= 740)
+      const card = (await page.locator('#chat').boundingBox())!
+      const score = (await page.locator('.miniScore').boundingBox())!
+      const panelGap = await page.evaluate(() =>
+        parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gap')),
+      )
+      expect(card.y - score.y - score.height).toBeCloseTo(panelGap)
       if (width <= 740) {
-        const card = (await page.locator('#chat').boundingBox())!
         const gap = (await nav.boundingBox())!.y - card.y - card.height
         expect(gap).toBeGreaterThanOrEqual(0)
         expect(gap).toBeLessThanOrEqual(16)
