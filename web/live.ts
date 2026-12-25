@@ -104,8 +104,12 @@ export function useLive() {
     function disconnected(knownStart = true) {
       // Preserve a partial replay across retries. An ordinary page load with
       // a cached score is not an interruption.
-      if (cursor.current)
+      if (cursor.current) {
         gap.current ??= startRecap(displayed.current, knownStart ? performance.now() : undefined)
+        // An online signal can precede another failed attempt. Keep the start
+        // and the accepted frames, but measure again on successful recovery.
+        gap.current.seconds = undefined
+      }
       setRecap(undefined)
     }
     function measureGap() {

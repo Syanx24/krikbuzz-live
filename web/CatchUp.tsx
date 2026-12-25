@@ -21,7 +21,7 @@ function ScoreStamp({ ball, label }: { ball: Ball; label: string }) {
 
 function PickResults({ session, recap }: { session: Session; recap: Recap }) {
   const [results, setResults] = useState<ReturnType<typeof missedPicks>>([])
-  const [failed, setFailed] = useState(false)
+  const [refreshReason, setRefreshReason] = useState<'pending' | 'failed'>()
   const [attempt, retry] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
@@ -39,35 +39,40 @@ function PickResults({ session, recap }: { session: Session; recap: Recap }) {
         const matches = missedPicks(recap, data.predictions)
         setResults(matches)
         // The broadcast may precede the database settlement by a moment.
-        if (matches.some(({ pick }) => pick.points === null) && retries)
-          refresh = window.setTimeout(() => readResults(retries - 1), 1500)
+        if (matches.some(({ pick }) => pick.points === null)) {
+          if (retries) refresh = window.setTimeout(() => readResults(retries - 1), 1500)
+          else setRefreshReason('pending')
+        }
       } catch {
-        if (!controller.signal.aborted) setFailed(true)
+        if (!controller.signal.aborted) setRefreshReason('failed')
       }
     }
-    setFailed(false)
+    setRefreshReason(undefined)
     void readResults(2)
     return () => {
       controller.abort()
       window.clearTimeout(refresh)
     }
   }, [recap, session.token, attempt])
-  if (failed)
-    return (
-      <button className="catchRetry" onClick={() => retry(attempt + 1)}>
-        Retry prediction results
-      </button>
-    )
-  return results.map(({ ball, pick }) => (
-    <p className="catchPick" key={ball.seq}>
-      <Trophy size={15} aria-hidden />
-      <span>
-        {teams[ball.innings - 1].code} over {ball.over} · You picked {pick.bucket.replace('-', '–')} ·{' '}
-        {ball.overRuns} {ball.overRuns === 1 ? 'run' : 'runs'}
-      </span>
-      <b>{pick.points === null ? 'Pending' : '+' + pick.points + ' pts'}</b>
-    </p>
-  ))
+  return (
+    <>
+      {results.map(({ ball, pick }) => (
+        <p className="catchPick" key={ball.seq}>
+          <Trophy size={15} aria-hidden />
+          <span>
+            {teams[ball.innings - 1].code} over {ball.over} · You picked {pick.bucket.replace('-', '–')}{' '}
+            · {ball.overRuns} {ball.overRuns === 1 ? 'run' : 'runs'}
+          </span>
+          <b>{pick.points === null ? 'Pending' : '+' + pick.points + ' pts'}</b>
+        </p>
+      ))}
+      {refreshReason && (
+        <button className="catchRetry" onClick={() => retry(attempt + 1)}>
+          {refreshReason === 'pending' ? 'Refresh pending results' : 'Retry prediction results'}
+        </button>
+      )}
+    </>
+  )
 }
 
 export function CatchUp({
