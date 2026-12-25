@@ -1,0 +1,143 @@
+.catchUp {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 12px 14px 20px;
+  margin-bottom: 12px;
+  border-radius: 20px;
+  background: var(--graphite);
+  color: var(--cream);
+}
+.catchClock {
+  color: var(--mint);
+  width: 30px;
+  height: 30px;
+}
+.catchSummary h2 {
+  font-size: 18px;
+  letter-spacing: -0.4px;
+}
+.catchTotals {
+  font-size: 15px;
+}
+.catchTotals b {
+  color: var(--mint);
+}
+.catchMoment {
+  color: var(--pale);
+  font-size: 14px;
+}
+.catchView {
+  background: var(--mint);
+  color: var(--ink);
+  padding: 0 14px;
+  font-size: 14px;
+}
+.catchClose {
+  color: var(--pale);
+  background: #ffffff0c;
+}
+@media (min-width: 961px) {
+  .catchSummary {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    column-gap: 14px;
+  }
+  .catchTotals {
+    grid-area: 1 / 2 / 3 / 3;
+    display: flex;
+    font-size: 13px;
+    color: var(--pale);
+  }
+  .catchTotals span:not([aria-hidden]) {
+    min-width: clamp(82px, 9vw, 120px);
+    text-align: center;
+    border-left: 1px solid #414b50;
+    padding-inline: 8px;
+  }
+  .catchTotals span[aria-hidden] {
+    display: none;
+  }
+  .catchTotals b {
+    display: block;
+    font-size: 22px;
+    line-height: 1.1;
+  }
+}
+.catchScore {
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: #d9f3e4;
+  margin-bottom: 12px;
+}
+.catchScore small {
+  color: var(--accent);
+  font-weight: 600;
+}
+.catchScore b {
+  display: block;
+  font-size: 20px;
+}
+.catchScore p,
+.catchList {
+  font-size: 14px;
+}
+.catchList {
+  max-height: 46dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 4px;
+  list-style: none;
+  border-radius: 8px;
+}
+.catchList h3 {
+  padding: 8px 0;
+  font-size: 14px;
+  color: var(--accent);
+}
+.catchRow {
+  display: grid;
+  grid-template-columns: 2.2em auto 1fr auto;
+  gap: 10px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+.catchRow p,
+.catchRow > span:first-child {
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (max-width: 740px) {
+  .catchUp {
+    grid-template-columns: 24px 1fr 32px;
+    gap: 8px;
+    padding: 12px 14px;
+    align-items: start;
+    border-radius: 16px;
+  }
+  .catchClock {
+    width: 22px;
+    height: 25px;
+  }
+  .catchView {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .catchClose {
+    justify-self: end;
+    margin: -6px -6px 0 0;
+  }
+  .catchTotals {
+    font-size: 13px;
+  }
+  .catchMoment {
+    font-size: 13px;
+    margin-top: 2px;
+  }
+  .catchRow {
+    gap: 6px;
+  }
+}

@@ -14,6 +14,7 @@ import {
 import { api, read, save, useLive, wicketBannersEnabled } from './live.ts'
 import { MatchFeed, Scoreboard, Scorecard } from './Match.tsx'
 import { Recaps, useLastFinish } from './Highlights.tsx'
+import { CatchUp } from './CatchUp.tsx'
 import { Board, Chat, Prediction } from './Fans.tsx'
 import { Alerts, Ask, Dialog } from './Dialogs.tsx'
 import { Account } from './Profile.tsx'
@@ -110,7 +111,7 @@ function MatchTabs({ selected, change }: { selected: Section; change: (tab: Sect
 const compactView = matchMedia('(max-width: 740px)')
 
 function App() {
-  const { feed, liveSeq, status, retry, wicket, dismissWicket } = useLive()
+  const { feed, liveSeq, status, retry, wicket, dismissWicket, recap, dismissRecap } = useLive()
   const [session, setSession] = useState(() => read<Session | null>('session', null))
   const [retryProfile, requestProfile] = useState(0)
   const [profileError, setProfileError] = useState(false)
@@ -338,6 +339,7 @@ function App() {
             <button onClick={retry}>Retry</button>
           </div>
         )}
+        {online && recap && <CatchUp recap={recap} dismiss={dismissRecap} />}
 
         {last ? (
           <>

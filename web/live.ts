@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { fixture, type Ball, type Snapshot, type Session } from '../shared/cricket.ts'
+import { startRecap, recordMissed, type Recap } from './missed.ts'
 
 export const room = '/api/matches/demo'
 export async function api<T>(
@@ -76,6 +77,8 @@ export function useLive() {
   const [attempt, setAttempt] = useState(0)
   const [liveSeq, setLiveSeq] = useState<number>()
   const [wicket, setWicket] = useState<Ball | null>(null)
+  const [recap, setRecap] = useState<Recap>()
+  const gap = useRef<Recap | null>(null)
   useEffect(() => {
     if (!wicket) return
     const dismiss = () => setWicket(null)
@@ -94,8 +97,15 @@ export function useLive() {
       tries = 0,
       ws: WebSocket | undefined
     let retry: number | undefined, watchdog: number | undefined
+    function disconnected() {
+      // Preserve a partial replay across retries. An ordinary page load with
+      // a cached score is not an interruption.
+      if (cursor.current) gap.current ??= startRecap()
+      setRecap(undefined)
+    }
     function schedule() {
       if (stopped) return
+      disconnected()
       setWicket(null)
       setStatus(!navigator.onLine || tries > 1 ? 'Offline' : 'Reconnecting')
       window.clearTimeout(retry)
@@ -109,6 +119,7 @@ export function useLive() {
         const newest = head.seq
         const receivedAt = performance.now()
         if (!cursor.current || newest < cursor.current) {
+          gap.current = null
           cursor.current = newest
           setFeed(snap)
         } else {
@@ -140,6 +151,7 @@ export function useLive() {
         resetWatchdog()
         socket.onopen = () => {
           if (!isCurrent()) return
+          if (!replaying) gap.current = null
           resetWatchdog()
           tries = 0
           setStatus(replaying ? 'Reconnecting' : 'Live')
@@ -188,9 +200,16 @@ export function useLive() {
               performance.now() - receivedAt - (e.timestamp - head.timestamp) < 5000
             setLiveSeq(fresh ? e.seq : undefined)
             if (fresh && e.wicket && wicketBannersEnabled()) setWicket(e)
+            // Observe only accepted replay balls. Never move the cursor, wait
+            // for another response or issue a React update per recap entry.
+            if (replaying && gap.current) recordMissed(gap.current, e)
             if (replaying && cursor.current >= newest) {
               replaying = false
               setStatus('Live')
+              if (gap.current) {
+                setRecap(gap.current)
+                gap.current = null
+              }
             }
             setFeed((old) => ({
               ...old,
@@ -256,6 +275,7 @@ export function useLive() {
       }
     }
     const offline = () => {
+      disconnected()
       ws?.close()
       setWicket(null)
       setStatus('Offline')
@@ -263,6 +283,7 @@ export function useLive() {
     const online = () => setAttempt((n) => n + 1)
     window.addEventListener('offline', offline)
     window.addEventListener('online', online)
+    if (!navigator.onLine) disconnected()
     void connect()
     return () => {
       stopped = true
@@ -278,6 +299,8 @@ export function useLive() {
   }, [feed.balls])
   return {
     feed,
+    recap,
+    dismissRecap: () => setRecap(undefined),
     liveSeq,
     status,
     retry: () => setAttempt((n) => n + 1),
