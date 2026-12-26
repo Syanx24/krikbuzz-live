@@ -345,7 +345,6 @@ nav .askNav svg {
 }
 /* Keep the commentary header in place. Only the delivery list scrolls. */
 #root:has(> main[data-feed]) {
-  min-height: 100dvh;
   display: flex;
   flex-direction: column;
 }
@@ -1564,6 +1563,12 @@ select,
   }
   .liveColumns {
     grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 740px) {
+  /* Keep the full feed height above the fixed navigation. The credit scrolls into view. */
+  #root:has(> main[data-feed]) {
+    min-height: 100dvh;
   }
 }
 @media (max-width: 740px) and (min-height: 521px) {
