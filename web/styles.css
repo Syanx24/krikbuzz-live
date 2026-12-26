@@ -1643,6 +1643,9 @@ p[role='alert'] {
     --bottom: calc(76px + env(safe-area-inset-bottom));
     scroll-padding-bottom: var(--bottom);
   }
+  body:has(.chat input:focus) .siteCredit {
+    display: none;
+  }
   .bar {
     padding-top: env(safe-area-inset-top);
   }
@@ -2300,7 +2303,6 @@ p[role='alert'] {
 }
 @media (max-width: 740px) and (max-height: 520px) {
   body:has(.chat input:focus) nav,
-  body:has(.chat input:focus) .siteCredit,
   body:has(.chat input:focus) .wicketToast {
     display: none;
   }
